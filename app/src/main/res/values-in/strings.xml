@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NEW PRO MOD</string>
+    <string name="brand_title">NEW PRO MOD</string>
+    <string name="brand_float_short">NEW</string>
+    <string name="main_subtitle">Suite Gaming Pro</string>
+
+    <string name="btn_start_overlay">MULAI</string>
+    <string name="btn_stop_overlay">HENTIKAN</string>
+    <string name="btn_master_start">MULAI</string>
+    <string name="lbl_starting_engine">Menjalankan engine...</string>
+    <string name="toast_grant_overlay">Izinkan tampilan di atas aplikasi lain dulu</string>
+    <string name="toast_overlay_started">NEW PRO MOD dimulai</string>
+    <string name="toast_overlay_stopped">Dihentikan</string>
+
+    <string name="notif_channel_name">Layanan NEW PRO MOD</string>
+    <string name="notif_title">NEW PRO MOD</string>
+    <string name="notif_text">Aktif</string>
+
+    <string name="tab_status">STATUS</string>
+    <string name="tab_esp">ESP</string>
+    <string name="tab_aim">AIM</string>
+    <string name="tab_sys">SISTEM</string>
+    <string name="cd_close">Tutup</string>
+    <string name="cd_logo">Logo</string>
+
+    <string name="lbl_esp_box">Kotak ESP</string>
+    <string name="lbl_esp_line">Garis ESP</string>
+    <string name="lbl_line_anchor">Titik Garis</string>
+    <string name="anchor_top">Atas</string>
+    <string name="anchor_center">Tengah</string>
+    <string name="anchor_bottom">Bawah</string>
+    <string name="lbl_esp_health">Bar Darah</string>
+    <string name="lbl_esp_distance">Jarak</string>
+    <string name="lbl_esp_name">Nama Pemain</string>
+    <string name="lbl_esp_count">Jumlah Musuh</string>
+    <string name="lbl_show_bots">Tampilkan Bot</string>
+    <string name="lbl_esp_max_dist">Jarak Maks ESP</string>
+
+    <string name="lbl_aim_enable">Aktifkan AimBot</string>
+    <string name="lbl_aim_show_fov">Tampilkan FOV</string>
+    <string name="lbl_aim_fov">Aim FOV (px)</string>
+    <string name="lbl_aim_smooth">Halus (%)</string>
+    <string name="lbl_aim_trigger">Pemicu Aim</string>
+    <string name="trigger_always">Selalu</string>
+    <string name="trigger_fire">Tembak</string>
+    <string name="trigger_scope">Scope</string>
+    <string name="trigger_fire_scope">Tembak|Scope</string>
+    <string name="lbl_aim_bone">Target</string>
+    <string name="bone_head">Kepala</string>
+    <string name="bone_neck">Leher</string>
+    <string name="bone_chest">Dada</string>
+    <string name="lbl_aim_ignore_knocked">Abaikan Knock</string>
+    <string name="lbl_aim_ignore_bots">Abaikan Bot</string>
+    <string name="lbl_aim_max_dist">Jarak Maks Aim (m)</string>
+
+    <string name="lbl_streamer_mode">Mode Streamer (Blokir Rekam/SS)</string>
+    <string name="lbl_log_shield">Perisai Log (iptables)</string>
+    <string name="btn_exit_overlay">Keluar NEW PRO MOD</string>
+
+    <string name="lbl_st_overlay_perm">Izin Tampilan:</string>
+    <string name="lbl_st_brand">Merek:</string>
+    <string name="lbl_st_engine">Engine:</string>
+    <string name="lbl_st_protection">Proteksi:</string>
+    <string name="lbl_st_pid">PID Game:</string>
+    <string name="lbl_st_in_match">Di Match:</string>
+    <string name="lbl_st_enemies">Musuh:</string>
+    <string name="lbl_st_shield">Perisai Log:</string>
+
+    <string name="status_granted">DIIZINKAN</string>
+    <string name="status_required">DIPERLUKAN</string>
+    <string name="status_active">AKTIF</string>
+    <string name="status_active_jni">AKTIF</string>
+    <string name="status_offline">OFFLINE</string>
+    <string name="status_enabled">AKTIF</string>
+    <string name="status_unknown">TIDAK DIKETAHUI</string>
+    <string name="status_idle">SIAGA</string>
+    <string name="status_waiting">MENUNGGU</string>
+    <string name="status_yes">YA</string>
+    <string name="status_no">TIDAK</string>
+    <string name="status_lobby">LOBI / SIAGA</string>
+    <string name="status_off">MATI</string>
+</resources>

@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NEW PRO MOD</string>
+    <string name="brand_title">NEW PRO MOD</string>
+    <string name="brand_float_short">NEW</string>
+    <string name="main_subtitle">Игровой оверлей Pro</string>
+
+    <string name="btn_start_overlay">ЗАПУСТИТЬ ОВЕРЛЕЙ</string>
+    <string name="btn_stop_overlay">ОСТАНОВИТЬ ОВЕРЛЕЙ</string>
+    <string name="btn_master_start">СТАРТ</string>
+    <string name="lbl_starting_engine">Запуск движка...</string>
+    <string name="toast_grant_overlay">Сначала выдайте разрешение наложения</string>
+    <string name="toast_overlay_started">NEW PRO MOD запущен</string>
+    <string name="toast_overlay_stopped">Оверлей остановлен</string>
+
+    <string name="notif_channel_name">Оверлей NEW PRO MOD</string>
+    <string name="notif_title">NEW PRO MOD</string>
+    <string name="notif_text">Оверлей активен</string>
+
+    <string name="tab_status">СТАТУС</string>
+    <string name="tab_esp">ESP</string>
+    <string name="tab_aim">АИМ</string>
+    <string name="tab_sys">СИСТ</string>
+    <string name="cd_close">Закрыть</string>
+    <string name="cd_logo">Логотип</string>
+
+    <string name="lbl_esp_box">Боксы ESP</string>
+    <string name="lbl_esp_line">Линии ESP</string>
+    <string name="lbl_line_anchor">Точка линии</string>
+    <string name="anchor_top">Сверху</string>
+    <string name="anchor_center">Центр</string>
+    <string name="anchor_bottom">Снизу</string>
+    <string name="lbl_esp_health">Полоса HP</string>
+    <string name="lbl_esp_distance">Дистанция</string>
+    <string name="lbl_esp_name">Имя игрока</string>
+    <string name="lbl_esp_count">Счётчик врагов</string>
+    <string name="lbl_show_bots">Показывать ботов</string>
+    <string name="lbl_esp_max_dist">Макс. дистанция ESP</string>
+
+    <string name="lbl_aim_enable">Включить АимБот</string>
+    <string name="lbl_aim_show_fov">Показать круг FOV</string>
+    <string name="lbl_aim_fov">Радиус FOV (px)</string>
+    <string name="lbl_aim_smooth">Плавность (%)</string>
+    <string name="lbl_aim_trigger">Триггер аима</string>
+    <string name="trigger_always">Всегда</string>
+    <string name="trigger_fire">Огонь</string>
+    <string name="trigger_scope">Прицел</string>
+    <string name="trigger_fire_scope">Огонь|Прицел</string>
+    <string name="lbl_aim_bone">Часть тела</string>
+    <string name="bone_head">Голова</string>
+    <string name="bone_neck">Шея</string>
+    <string name="bone_chest">Грудь</string>
+    <string name="lbl_aim_ignore_knocked">Игнор нокнутых</string>
+    <string name="lbl_aim_ignore_bots">Игнор ботов</string>
+    <string name="lbl_aim_max_dist">Макс. дистанция (м)</string>
+
+    <string name="lbl_streamer_mode">Режим стримера (блок записи)</string>
+    <string name="lbl_log_shield">Щит логов (iptables)</string>
+    <string name="btn_exit_overlay">Выход из NEW PRO MOD</string>
+
+    <string name="lbl_st_overlay_perm">Разрешение:</string>
+    <string name="lbl_st_brand">Бренд:</string>
+    <string name="lbl_st_engine">Движок:</string>
+    <string name="lbl_st_protection">Защита:</string>
+    <string name="lbl_st_pid">PID игры:</string>
+    <string name="lbl_st_in_match">В матче:</string>
+    <string name="lbl_st_enemies">Враги:</string>
+    <string name="lbl_st_shield">Щит логов:</string>
+
+    <string name="status_granted">ВЫДАНО</string>
+    <string name="status_required">ТРЕБУЕТСЯ</string>
+    <string name="status_active">АКТИВЕН</string>
+    <string name="status_active_jni">АКТИВЕН</string>
+    <string name="status_offline">ОФФЛАЙН</string>
+    <string name="status_enabled">ВКЛЮЧЕНО</string>
+    <string name="status_unknown">НЕИЗВЕСТНО</string>
+    <string name="status_idle">ОЖИДАНИЕ</string>
+    <string name="status_waiting">ОЖИДАНИЕ</string>
+    <string name="status_yes">ДА</string>
+    <string name="status_no">НЕТ</string>
+    <string name="status_lobby">ЛОББИ / ОЖИДАНИЕ</string>
+    <string name="status_off">ВЫКЛ</string>
+</resources>

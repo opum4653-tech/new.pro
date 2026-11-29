@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NEW PRO MOD</string>
+    <string name="brand_title">NEW PRO MOD</string>
+    <string name="brand_float_short">NEW</string>
+    <string name="main_subtitle">Pro Oyun Arayüzü</string>
+
+    <string name="btn_start_overlay">ARAYÜZÜ BAŞLAT</string>
+    <string name="btn_stop_overlay">ARAYÜZÜ DURDUR</string>
+    <string name="btn_master_start">BAŞLAT</string>
+    <string name="lbl_starting_engine">Motor başlatılıyor...</string>
+    <string name="toast_grant_overlay">Önce üstte gösterme izni verin</string>
+    <string name="toast_overlay_started">NEW PRO MOD başlatıldı</string>
+    <string name="toast_overlay_stopped">Arayüz durduruldu</string>
+
+    <string name="notif_channel_name">NEW PRO MOD Arayüzü</string>
+    <string name="notif_title">NEW PRO MOD</string>
+    <string name="notif_text">Arayüz Aktif</string>
+
+    <string name="tab_status">DURUM</string>
+    <string name="tab_esp">ESP</string>
+    <string name="tab_aim">NİŞAN</string>
+    <string name="tab_sys">SİSTEM</string>
+    <string name="cd_close">Kapat</string>
+    <string name="cd_logo">Logo</string>
+
+    <string name="lbl_esp_box">ESP Kutu</string>
+    <string name="lbl_esp_line">ESP Çizgi</string>
+    <string name="lbl_line_anchor">Çizgi Noktası</string>
+    <string name="anchor_top">Üst</string>
+    <string name="anchor_center">Orta</string>
+    <string name="anchor_bottom">Alt</string>
+    <string name="lbl_esp_health">Can Barı</string>
+    <string name="lbl_esp_distance">Mesafe</string>
+    <string name="lbl_esp_name">Oyuncu Adı</string>
+    <string name="lbl_esp_count">Düşman Sayısı</string>
+    <string name="lbl_show_bots">Botları Göster</string>
+    <string name="lbl_esp_max_dist">ESP Maks Mesafe</string>
+
+    <string name="lbl_aim_enable">AimBot Aç</string>
+    <string name="lbl_aim_show_fov">FOV Çemberi Göster</string>
+    <string name="lbl_aim_fov">Aim FOV (px)</string>
+    <string name="lbl_aim_smooth">Yumuşaklık (%)</string>
+    <string name="lbl_aim_trigger">Nişan Tetikleyici</string>
+    <string name="trigger_always">Her Zaman</string>
+    <string name="trigger_fire">Ateş</string>
+    <string name="trigger_scope">Dürbün</string>
+    <string name="trigger_fire_scope">Ateş|Dürbün</string>
+    <string name="lbl_aim_bone">Hedef Bölge</string>
+    <string name="bone_head">Kafa</string>
+    <string name="bone_neck">Boyun</string>
+    <string name="bone_chest">Göğüs</string>
+    <string name="lbl_aim_ignore_knocked">Yatmışları Yoksay</string>
+    <string name="lbl_aim_ignore_bots">Botları Yoksay</string>
+    <string name="lbl_aim_max_dist">Aim Maks Mesafe (m)</string>
+
+    <string name="lbl_streamer_mode">Yayıncı Modu (Kayıt/SS Engelle)</string>
+    <string name="lbl_log_shield">Log Kalkanı (iptables)</string>
+    <string name="btn_exit_overlay">NEW PRO MOD Kapat</string>
+
+    <string name="lbl_st_overlay_perm">Arayüz İzni:</string>
+    <string name="lbl_st_brand">Marka:</string>
+    <string name="lbl_st_engine">Motor:</string>
+    <string name="lbl_st_protection">Koruma:</string>
+    <string name="lbl_st_pid">Oyun PID:</string>
+    <string name="lbl_st_in_match">Maçta:</string>
+    <string name="lbl_st_enemies">Düşmanlar:</string>
+    <string name="lbl_st_shield">Log Kalkanı:</string>
+
+    <string name="status_granted">VERİLDİ</string>
+    <string name="status_required">GEREKLİ</string>
+    <string name="status_active">AKTİF</string>
+    <string name="status_active_jni">AKTİF</string>
+    <string name="status_offline">ÇEVRİMDIŞI</string>
+    <string name="status_enabled">ETKİN</string>
+    <string name="status_unknown">BİLİNMİYOR</string>
+    <string name="status_idle">BOŞTA</string>
+    <string name="status_waiting">BEKLENİYOR</string>
+    <string name="status_yes">EVET</string>
+    <string name="status_no">HAYIR</string>
+    <string name="status_lobby">LOBİ / BOŞTA</string>
+    <string name="status_off">KAPALI</string>
+</resources>

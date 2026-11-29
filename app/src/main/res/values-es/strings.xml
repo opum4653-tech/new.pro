@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NEW PRO MOD</string>
+    <string name="brand_title">NEW PRO MOD</string>
+    <string name="brand_float_short">NEW</string>
+    <string name="main_subtitle">Suite Gaming Pro</string>
+
+    <string name="btn_start_overlay">INICIAR</string>
+    <string name="btn_stop_overlay">DETENER</string>
+    <string name="btn_master_start">INICIAR</string>
+    <string name="lbl_starting_engine">Iniciando motor...</string>
+    <string name="toast_grant_overlay">Concede el permiso de pantalla primero</string>
+    <string name="toast_overlay_started">NEW PRO MOD iniciado</string>
+    <string name="toast_overlay_stopped">Detenido</string>
+
+    <string name="notif_channel_name">Servicio NEW PRO MOD</string>
+    <string name="notif_title">NEW PRO MOD</string>
+    <string name="notif_text">Activo</string>
+
+    <string name="tab_status">ESTADO</string>
+    <string name="tab_esp">ESP</string>
+    <string name="tab_aim">AIM</string>
+    <string name="tab_sys">SIST</string>
+    <string name="cd_close">Cerrar</string>
+    <string name="cd_logo">Logo</string>
+
+    <string name="lbl_esp_box">Caja ESP</string>
+    <string name="lbl_esp_line">Línea ESP</string>
+    <string name="lbl_line_anchor">Anclaje de línea</string>
+    <string name="anchor_top">Arriba</string>
+    <string name="anchor_center">Centro</string>
+    <string name="anchor_bottom">Abajo</string>
+    <string name="lbl_esp_health">Barra de vida</string>
+    <string name="lbl_esp_distance">Distancia</string>
+    <string name="lbl_esp_name">Nombre</string>
+    <string name="lbl_esp_count">Conteo enemigos</string>
+    <string name="lbl_show_bots">Mostrar bots</string>
+    <string name="lbl_esp_max_dist">Dist. máx. ESP</string>
+
+    <string name="lbl_aim_enable">Activar AimBot</string>
+    <string name="lbl_aim_show_fov">Mostrar FOV</string>
+    <string name="lbl_aim_fov">Aim FOV (px)</string>
+    <string name="lbl_aim_smooth">Suavizado (%)</string>
+    <string name="lbl_aim_trigger">Activación Aim</string>
+    <string name="trigger_always">Siempre</string>
+    <string name="trigger_fire">Disparo</string>
+    <string name="trigger_scope">Mira</string>
+    <string name="trigger_fire_scope">Disparo|Mira</string>
+    <string name="lbl_aim_bone">Objetivo</string>
+    <string name="bone_head">Cabeza</string>
+    <string name="bone_neck">Cuello</string>
+    <string name="bone_chest">Pecho</string>
+    <string name="lbl_aim_ignore_knocked">Ignorar derribados</string>
+    <string name="lbl_aim_ignore_bots">Ignorar bots</string>
+    <string name="lbl_aim_max_dist">Dist. máx. Aim (m)</string>
+
+    <string name="lbl_streamer_mode">Modo Streamer (Bloquear Rec/SS)</string>
+    <string name="lbl_log_shield">Escudo de logs (iptables)</string>
+    <string name="btn_exit_overlay">Salir de NEW PRO MOD</string>
+
+    <string name="lbl_st_overlay_perm">Permiso:</string>
+    <string name="lbl_st_brand">Marca:</string>
+    <string name="lbl_st_engine">Motor:</string>
+    <string name="lbl_st_protection">Protección:</string>
+    <string name="lbl_st_pid">PID Juego:</string>
+    <string name="lbl_st_in_match">En partida:</string>
+    <string name="lbl_st_enemies">Enemigos:</string>
+    <string name="lbl_st_shield">Escudo:</string>
+
+    <string name="status_granted">CONCEDIDO</string>
+    <string name="status_required">REQUERIDO</string>
+    <string name="status_active">ACTIVO</string>
+    <string name="status_active_jni">ACTIVO</string>
+    <string name="status_offline">DESCONECTADO</string>
+    <string name="status_enabled">ACTIVADO</string>
+    <string name="status_unknown">DESCONOCIDO</string>
+    <string name="status_idle">INACTIVO</string>
+    <string name="status_waiting">ESPERANDO</string>
+    <string name="status_yes">SÍ</string>
+    <string name="status_no">NO</string>
+    <string name="status_lobby">LOBBY / INACTIVO</string>
+    <string name="status_off">APAGADO</string>
+</resources>

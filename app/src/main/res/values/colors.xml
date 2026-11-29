@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Menu & Launcher Backgrounds -->
+    <color name="bg_root">#EE110D1B</color>
+    <color name="bg_float_icon">#EA110D1B</color>
+    <color name="bg_activity">#FF0D0A16</color>
+    <color name="bg_sidebar">#00000000</color>
+    <color name="bg_sidebar_active">#FF261838</color>
+    <color name="bg_card">#00000000</color>
+    <color name="card_border_subtle">#383E2B59</color>
+    <color name="bg_pill_btn">#FF2A193B</color>
+    <color name="bg_close_btn">#FF241835</color>
+    <color name="bg_exit_btn">#FFA30093</color>
+    <color name="divider_purple">#FF261838</color>
+    <color name="launcher_bg_start">#FFA30093</color>
+    <color name="launcher_bg_end">#FF110D1B</color>
+
+    <!-- Controls (Switch & SeekBar) -->
+    <color name="switch_track_off">#FF34254A</color>
+    <color name="seekbar_track_bg">#FF2D1E42</color>
+    <color name="seekbar_thumb">#FFE32BD1</color>
+
+    <!-- Main App Colors (#A30093 & #E32BD1) -->
+    <color name="accent_orange">#FFE32BD1</color>
+    <color name="accent_orange_light">#FFE32BD1</color>
+    <color name="accent_purple_deep">#FFA30093</color>
+    <color name="accent_purple_light">#FFE32BD1</color>
+
+    <!-- Typography & Icons -->
+    <color name="text_primary">#FFF2EEFF</color>
+    <color name="text_secondary">#FFD7CCE8</color>
+    <color name="text_muted">#FF968BB5</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="transparent">#00000000</color>
+
+    <!-- ESP Overlay Colors (Red FOV & Line) -->
+    <color name="esp_fov">#DCFF2E4C</color>
+    <color name="esp_line">#FFFF2E4C</color>
+    <color name="esp_hp_bg">#AA0F0F14</color>
+    <color name="esp_text">#FFFFFFFF</color>
+    <color name="esp_text_stroke">#DC000000</color>
+    <color name="esp_pill_bg">#C30E121C</color>
+    <color name="esp_enemy_knocked">#FFFF2E4C</color>
+    <color name="esp_enemy_bot">#FFFF2E4C</color>
+    <color name="esp_enemy_visible">#FFFF2E4C</color>
+    <color name="esp_enemy_occluded">#FFFF2E4C</color>
+    <color name="esp_count_danger_stroke">#FFFF3C55</color>
+    <color name="esp_count_danger_text">#FFFF5F73</color>
+    <color name="esp_count_safe_stroke">#FF37DC8C</color>
+    <color name="esp_count_safe_text">#FF6EF5AF</color>
+</resources>

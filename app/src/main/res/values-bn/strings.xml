@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NEW PRO MOD</string>
+    <string name="brand_title">NEW PRO MOD</string>
+    <string name="brand_float_short">NEW</string>
+    <string name="main_subtitle">প্রো গেমিং স্যুট</string>
+
+    <string name="btn_start_overlay">চালু করুন</string>
+    <string name="btn_stop_overlay">বন্ধ করুন</string>
+    <string name="btn_master_start">শুরু করুন</string>
+    <string name="lbl_starting_engine">ইঞ্জিন চালু হচ্ছে...</string>
+    <string name="toast_grant_overlay">প্রথমে ডিসপ্লে পারমিশন দিন</string>
+    <string name="toast_overlay_started">NEW PRO MOD চালু হয়েছে</string>
+    <string name="toast_overlay_stopped">বন্ধ হয়েছে</string>
+
+    <string name="notif_channel_name">NEW PRO MOD সার্ভিস</string>
+    <string name="notif_title">NEW PRO MOD</string>
+    <string name="notif_text">সক্রিয়</string>
+
+    <string name="tab_status">স্ট্যাটাস</string>
+    <string name="tab_esp">ESP</string>
+    <string name="tab_aim">এইম</string>
+    <string name="tab_sys">সিস্টেম</string>
+    <string name="cd_close">বন্ধ করুন</string>
+    <string name="cd_logo">লোগো</string>
+
+    <string name="lbl_esp_box">ESP বক্স</string>
+    <string name="lbl_esp_line">ESP লাইন</string>
+    <string name="lbl_line_anchor">লাইন অ্যাঙ্কর</string>
+    <string name="anchor_top">উপরে</string>
+    <string name="anchor_center">মাঝখানে</string>
+    <string name="anchor_bottom">নিচে</string>
+    <string name="lbl_esp_health">হেলথ বার</string>
+    <string name="lbl_esp_distance">দূরত্ব</string>
+    <string name="lbl_esp_name">প্লেয়ার নাম</string>
+    <string name="lbl_esp_count">শত্রু সংখ্যা</string>
+    <string name="lbl_show_bots">বট লুকান</string>
+    <string name="lbl_esp_max_dist">ESP সর্বোচ্চ দূরত্ব</string>
+
+    <string name="lbl_aim_enable">এইমবট চালু করুন</string>
+    <string name="lbl_aim_show_fov">FOV সার্কেল দেখান</string>
+    <string name="lbl_aim_fov">এইম FOV (px)</string>
+    <string name="lbl_aim_smooth">এইম স্মুথ (%)</string>
+    <string name="lbl_aim_trigger">এইম ট্রিগার</string>
+    <string name="trigger_always">সবসময়</string>
+    <string name="trigger_fire">ফায়ার</string>
+    <string name="trigger_scope">স্কোপ</string>
+    <string name="trigger_fire_scope">ফায়ার|স্কোপ</string>
+    <string name="lbl_aim_bone">টার্গেট বোন</string>
+    <string name="bone_head">মাথা</string>
+    <string name="bone_neck">ঘাড়</string>
+    <string name="bone_chest">বুক</string>
+    <string name="lbl_aim_ignore_knocked">নকড বাদ দিন</string>
+    <string name="lbl_aim_ignore_bots">বট বাদ দিন</string>
+    <string name="lbl_aim_max_dist">এইম সর্বোচ্চ দূরত্ব (m)</string>
+
+    <string name="lbl_streamer_mode">স্ট্রিমার মোড (রেকর্ড/স্ক্রিনশট ব্লক)</string>
+    <string name="lbl_log_shield">লগ শিল্ড (iptables)</string>
+    <string name="btn_exit_overlay">NEW PRO MOD বন্ধ করুন</string>
+
+    <string name="lbl_st_overlay_perm">ডিসপ্লে অনুমতি:</string>
+    <string name="lbl_st_brand">ব্র্যান্ড:</string>
+    <string name="lbl_st_engine">ইঞ্জিন:</string>
+    <string name="lbl_st_protection">সুরক্ষা:</string>
+    <string name="lbl_st_pid">গেম PID:</string>
+    <string name="lbl_st_in_match">ম্যাচে আছে:</string>
+    <string name="lbl_st_enemies">শত্রু:</string>
+    <string name="lbl_st_shield">লগ শিল্ড:</string>
+
+    <string name="status_granted">অনুমোদিত</string>
+    <string name="status_required">প্রয়োজন</string>
+    <string name="status_active">সক্রিয়</string>
+    <string name="status_active_jni">সক্রিয়</string>
+    <string name="status_offline">অফলাইন</string>
+    <string name="status_enabled">চালু</string>
+    <string name="status_unknown">অজানা</string>
+    <string name="status_idle">অপেক্ষমাণ</string>
+    <string name="status_waiting">অপেক্ষমাণ</string>
+    <string name="status_yes">হ্যাঁ</string>
+    <string name="status_no">না</string>
+    <string name="status_lobby">লবি / অপেক্ষমাণ</string>
+    <string name="status_off">বন্ধ</string>
+</resources>

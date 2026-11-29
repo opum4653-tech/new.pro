@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NEW PRO MOD</string>
+    <string name="brand_title">NEW PRO MOD</string>
+    <string name="brand_float_short">NEW</string>
+    <string name="main_subtitle">Bộ Công Cụ Pro</string>
+
+    <string name="btn_start_overlay">BẬT</string>
+    <string name="btn_stop_overlay">TẮT</string>
+    <string name="btn_master_start">BẮT ĐẦU</string>
+    <string name="lbl_starting_engine">Đang khởi động...</string>
+    <string name="toast_grant_overlay">Vui lòng cấp quyền hiển thị trên ứng dụng khác</string>
+    <string name="toast_overlay_started">Đã bật NEW PRO MOD</string>
+    <string name="toast_overlay_stopped">Đã tắt</string>
+
+    <string name="notif_channel_name">Dịch vụ NEW PRO MOD</string>
+    <string name="notif_title">NEW PRO MOD</string>
+    <string name="notif_text">Đang hoạt động</string>
+
+    <string name="tab_status">TRẠNG THÁI</string>
+    <string name="tab_esp">ESP</string>
+    <string name="tab_aim">AIM</string>
+    <string name="tab_sys">HỆ THỐNG</string>
+    <string name="cd_close">Đóng</string>
+    <string name="cd_logo">Logo</string>
+
+    <string name="lbl_esp_box">Khung ESP</string>
+    <string name="lbl_esp_line">Đường ESP</string>
+    <string name="lbl_line_anchor">Điểm nối</string>
+    <string name="anchor_top">Trên</string>
+    <string name="anchor_center">Giữa</string>
+    <string name="anchor_bottom">Dưới</string>
+    <string name="lbl_esp_health">Thanh máu</string>
+    <string name="lbl_esp_distance">Khoảng cách</string>
+    <string name="lbl_esp_name">Tên người chơi</string>
+    <string name="lbl_esp_count">Số kẻ địch</string>
+    <string name="lbl_show_bots">Hiện Bot</string>
+    <string name="lbl_esp_max_dist">Khoảng cách ESP tối đa</string>
+
+    <string name="lbl_aim_enable">Bật AimBot</string>
+    <string name="lbl_aim_show_fov">Hiện vòng FOV</string>
+    <string name="lbl_aim_fov">Aim FOV (px)</string>
+    <string name="lbl_aim_smooth">Độ mượt (%)</string>
+    <string name="lbl_aim_trigger">Kích hoạt Aim</string>
+    <string name="trigger_always">Luôn bật</string>
+    <string name="trigger_fire">Khi bắn</string>
+    <string name="trigger_scope">Khi ngắm</string>
+    <string name="trigger_fire_scope">Bắn|Ngắm</string>
+    <string name="lbl_aim_bone">Vị trí ngắm</string>
+    <string name="bone_head">Đầu</string>
+    <string name="bone_neck">Cổ</string>
+    <string name="bone_chest">Ngực</string>
+    <string name="lbl_aim_ignore_knocked">Bỏ qua gục</string>
+    <string name="lbl_aim_ignore_bots">Bỏ qua Bot</string>
+    <string name="lbl_aim_max_dist">Khoảng cách Aim tối đa (m)</string>
+
+    <string name="lbl_streamer_mode">Chế độ Streamer (Chặn quay/chụp)</string>
+    <string name="lbl_log_shield">Lá chắn Log (iptables)</string>
+    <string name="btn_exit_overlay">Thoát NEW PRO MOD</string>
+
+    <string name="lbl_st_overlay_perm">Quyền Hiển Thị:</string>
+    <string name="lbl_st_brand">Thương hiệu:</string>
+    <string name="lbl_st_engine">Hệ thống:</string>
+    <string name="lbl_st_protection">Bảo vệ:</string>
+    <string name="lbl_st_pid">PID Game:</string>
+    <string name="lbl_st_in_match">Trong trận:</string>
+    <string name="lbl_st_enemies">Kẻ địch:</string>
+    <string name="lbl_st_shield">Lá chắn Log:</string>
+
+    <string name="status_granted">ĐÃ CẤP</string>
+    <string name="status_required">CẦN CẤP</string>
+    <string name="status_active">HOẠT ĐỘNG</string>
+    <string name="status_active_jni">HOẠT ĐỘNG</string>
+    <string name="status_offline">NGOẠI TUYẾN</string>
+    <string name="status_enabled">ĐÃ BẬT</string>
+    <string name="status_unknown">KHÔNG RÕ</string>
+    <string name="status_idle">CHỜ</string>
+    <string name="status_waiting">ĐANG CHỜ</string>
+    <string name="status_yes">CÓ</string>
+    <string name="status_no">KHÔNG</string>
+    <string name="status_lobby">SẢNH / CHỜ</string>
+    <string name="status_off">TẮT</string>
+</resources>

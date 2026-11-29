@@ -1,0 +1,403 @@
+package com.google.android.ext.syshelper
+
+import android.content.Context
+import java.io.BufferedReader
+import java.io.File
+import java.io.InputStreamReader
+import java.net.Inet4Address
+import java.net.Inet6Address
+import java.net.InetAddress
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.charset.StandardCharsets
+
+object NativeEngine {
+    init {
+        System.loadLibrary("nin_engine")
+    }
+
+    const val NUM_SLOTS = 4
+    const val MAX_ENEMIES = 48
+    const val HEADER_SIZE = 152
+    const val ENEMY_STRIDE = 80
+
+    private const val GAME_PKG = "com.dts.freefiremax"
+    private const val GAME_FACADE = 0xAD68E18L
+    private const val GAME_FACADE_ALT = 0xAD6DC18L
+
+    @JvmStatic external fun nativeTestKpm(): Int
+    @JvmStatic external fun nativeIsServiceAlive(): Boolean
+    @JvmStatic external fun nativeIsDaemonAlive(): Boolean
+    @JvmStatic external fun nativeGetPid(pkg: String): Int
+    @JvmStatic external fun nativeReadInt(pid: Int, addr: Long): Int
+    @JvmStatic external fun nativeReadLong(pid: Int, addr: Long): Long
+    @JvmStatic external fun nativeInit(espOverlayView: EspOverlayView): Boolean
+    @JvmStatic external fun nativeShutdown()
+    @JvmStatic external fun nativeSetTarget(pid: Int, il2cppBase: Long)
+    @JvmStatic external fun nativeGetSlotBuffer(slot: Int): ByteBuffer?
+    @JvmStatic external fun nativeGetVmBuffer(slot: Int): ByteBuffer?
+    @JvmStatic external fun nativeGetActiveSlot(): Int
+    @JvmStatic external fun nativeGetActiveVmSlot(): Int
+    @JvmStatic external fun nativeSetScreenSize(w: Int, h: Int)
+    @JvmStatic external fun nativeSetConfig(
+        espActive: Boolean,
+        needHp: Boolean,
+        needKnocked: Boolean,
+        needName: Boolean,
+        aimEnabled: Boolean,
+        aimFov: Float,
+        aimSmooth: Float,
+        aimTrigger: Int,
+        aimBone: Int,
+        aimIgnoreKnocked: Boolean,
+        aimIgnoreBots: Boolean,
+        aimMaxDist: Float
+    )
+
+    private val slotBuffers = arrayOfNulls<ByteBuffer>(NUM_SLOTS)
+    private val vmBuffers = arrayOfNulls<ByteBuffer>(NUM_SLOTS)
+
+    @Volatile private var watcherRunning = false
+    private var watcherThread: Thread? = null
+    private var espViewRef: EspOverlayView? = null
+    private var cachedPid = -1
+    private var cachedBase = 0L
+    private var lastBaseAttemptMs = 0L
+
+    fun ensureServiceRunning(context: Context): Boolean {
+        if (nativeIsServiceAlive()) return true
+        return try {
+            val googleDir = File(context.filesDir, "google")
+            val systemDir = File(googleDir, "system")
+            if (!systemDir.exists()) systemDir.mkdirs()
+
+            val serviceFile = File(systemDir, "googleservice")
+            val nativeLib = File(context.applicationInfo.nativeLibraryDir, "libgoogleservice.so")
+
+            if (nativeLib.exists()) {
+                if (!serviceFile.exists() || serviceFile.length() != nativeLib.length()) {
+                    nativeLib.inputStream().use { input ->
+                        serviceFile.outputStream().use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+                }
+            } else if (!serviceFile.exists()) {
+                try {
+                    context.assets.open("googleservice").use { input ->
+                        serviceFile.outputStream().use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+                } catch (_: Exception) {}
+            }
+
+            serviceFile.setExecutable(true, false)
+            serviceFile.setReadable(true, false)
+
+            val servicePath = serviceFile.absolutePath
+            val cmd = "chmod 755 $servicePath && killall -9 googleservice 2>/dev/null; $servicePath >/dev/null 2>&1 &"
+            Runtime.getRuntime().exec(arrayOf("su", "-c", cmd)).waitFor()
+
+            for (i in 0 until 15) {
+                if (nativeIsServiceAlive()) return true
+                Thread.sleep(100)
+            }
+            nativeIsServiceAlive()
+        } catch (t: Throwable) {
+            AutoLogger.log("SERVICE_START_ERR: ${t.message}")
+            false
+        }
+    }
+
+    fun ensureDaemonRunning(context: Context): Boolean = ensureServiceRunning(context)
+
+    fun start(context: Context, espView: EspOverlayView) {
+        ensureServiceRunning(context)
+        start(espView)
+    }
+
+    fun start(espView: EspOverlayView) {
+        espViewRef = espView
+        for (i in 0 until NUM_SLOTS) {
+            slotBuffers[i] = nativeGetSlotBuffer(i)?.order(ByteOrder.LITTLE_ENDIAN)
+            vmBuffers[i] = nativeGetVmBuffer(i)?.order(ByteOrder.LITTLE_ENDIAN)
+        }
+        if (espView.width > 0 && espView.height > 0) {
+            nativeSetScreenSize(espView.width, espView.height)
+        }
+        syncConfig()
+        nativeInit(espView)
+        startTargetWatcher()
+    }
+
+    fun stop() {
+        watcherRunning = false
+        watcherThread?.interrupt()
+        watcherThread = null
+        nativeShutdown()
+        try {
+            Runtime.getRuntime().exec(arrayOf("su", "-c", "killall -9 googleservice 2>/dev/null"))
+        } catch (_: Exception) {}
+        cachedPid = -1
+        cachedBase = 0L
+    }
+
+    fun syncConfig() {
+        val espActive = ModConfig.espBox || ModConfig.espLine || ModConfig.espHealth ||
+                ModConfig.espDistance || ModConfig.espName || ModConfig.espCount
+        nativeSetConfig(
+            espActive,
+            ModConfig.espHealth || ModConfig.aimEnabled,
+            ModConfig.espBox || ModConfig.aimEnabled,
+            ModConfig.espName,
+            ModConfig.aimEnabled,
+            ModConfig.aimFov,
+            ModConfig.aimSmooth,
+            ModConfig.aimTrigger,
+            ModConfig.aimBone,
+            ModConfig.aimIgnoreKnocked,
+            ModConfig.aimIgnoreBots,
+            ModConfig.aimMaxDist
+        )
+    }
+
+    fun getActiveFrameBuffer(): ByteBuffer? {
+        val idx = nativeGetActiveSlot()
+        return if (idx in 0 until NUM_SLOTS) slotBuffers[idx] else null
+    }
+
+    fun getActiveVmBuffer(): ByteBuffer? {
+        val idx = nativeGetActiveVmSlot()
+        return if (idx in 0 until NUM_SLOTS) vmBuffers[idx] else null
+    }
+
+    fun refreshTelemetryFromActiveSlot() {
+        val bb = getActiveFrameBuffer() ?: return
+        val kpmOk = bb.get(4) != 0.toByte()
+        val physOk = bb.get(5) != 0.toByte()
+        val inMatch = bb.get(6) != 0.toByte()
+        val diagCode = bb.get(9).toInt() and 0xFF
+        val enemyCount = bb.getShort(10).toInt() and 0xFFFF
+        val pid = bb.getInt(12)
+        val base = bb.getLong(16)
+        val loopMs = bb.getInt(148)
+
+        ModConfig.kpmActive = kpmOk
+        ModConfig.physWalk = physOk
+        ModConfig.inMatch = inMatch
+        ModConfig.enemyCount = enemyCount
+        ModConfig.gamePid = pid
+        ModConfig.il2cppBase = base
+        ModConfig.loopMs = loopMs
+        ModConfig.diagStage = when (diagCode) {
+            0 -> "IDLE"
+            1 -> "NO_KPM"
+            2 -> "NO_PID"
+            3 -> "NO_BASE"
+            4 -> "NO_CHAIN"
+            5 -> "NO_LP"
+            6 -> "NO_DICT"
+            7 -> "NO_VM"
+            8 -> "OK($enemyCount)"
+            else -> "?"
+        }
+    }
+
+    private fun startTargetWatcher() {
+        if (watcherRunning) return
+        watcherRunning = true
+        watcherThread = Thread({
+            var lastLogMs = 0L
+            while (watcherRunning) {
+                val now = System.currentTimeMillis()
+                try {
+                    val kpmBits = nativeTestKpm()
+                    val kpmOk = (kpmBits and 1) != 0
+                    if (kpmOk) {
+                        var pid = cachedPid
+                        if (pid <= 0 || (cachedBase > 0L && nativeReadInt(pid, cachedBase) != 0x464C457F)) {
+                            pid = nativeGetPid(GAME_PKG)
+                            if (pid <= 0) pid = resolvePidSu(GAME_PKG)
+                        }
+                        if (pid != cachedPid) {
+                            cachedPid = pid
+                            cachedBase = 0L
+                            lastBaseAttemptMs = 0L
+                        }
+                        if (cachedPid > 0 && cachedBase == 0L && now - lastBaseAttemptMs >= 2500L) {
+                            lastBaseAttemptMs = now
+                            cachedBase = resolveModuleBase(cachedPid, "libil2cpp.so")
+                            ModConfig.suDenied = (cachedBase == 0L)
+                        }
+                        nativeSetTarget(cachedPid, cachedBase)
+                    } else {
+                        cachedPid = -1
+                        cachedBase = 0L
+                        nativeSetTarget(-1, 0L)
+                    }
+
+                    refreshTelemetryFromActiveSlot()
+                    if (now - lastLogMs >= 1000L) {
+                        lastLogMs = now
+                        AutoLogger.log(
+                            "CPP_ENG stage=${ModConfig.diagStage} ms=${ModConfig.loopMs} kpm=${ModConfig.kpmActive} pid=${ModConfig.gamePid} base=0x${ModConfig.il2cppBase.toString(16)} inMatch=${ModConfig.inMatch} out=${ModConfig.enemyCount} draw=${espViewRef?.lastDrawnCount ?: -1} sz=${espViewRef?.lastSize ?: "0"}"
+                        )
+                    }
+                } catch (_: Throwable) {
+                }
+
+                try {
+                    Thread.sleep(1000L)
+                } catch (_: InterruptedException) {
+                    break
+                }
+            }
+        }, "new-target-watcher").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun resolvePidSu(pkg: String): Int {
+        return try {
+            val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", "ps -A -o PID,NAME 2>/dev/null || ps -A"))
+            val reader = BufferedReader(InputStreamReader(proc.inputStream))
+            var found = -1
+            while (true) {
+                val line = reader.readLine() ?: break
+                val trimmed = line.trim()
+                if (!trimmed.endsWith(" $pkg") && !trimmed.endsWith("\t$pkg")) continue
+                val parts = trimmed.split(' ', '\t')
+                for (part in parts) {
+                    if (part.isEmpty()) continue
+                    val p = part.toIntOrNull()
+                    if (p != null && p > 0) {
+                        found = p
+                        break
+                    }
+                }
+                if (found > 0) break
+            }
+            reader.close()
+            proc.waitFor()
+            found
+        } catch (_: Exception) {
+            -1
+        }
+    }
+
+    private fun resolveModuleBase(pid: Int, moduleName: String): Long {
+        if (pid <= 0) return 0L
+        return try {
+            val cmd = "grep '$moduleName' /proc/$pid/maps"
+            val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
+            val reader = BufferedReader(InputStreamReader(proc.inputStream))
+            val allLines = reader.readLines()
+            reader.close()
+            proc.waitFor()
+
+            val elfCands = ArrayList<Long>()
+            var firstMatch = 0L
+            for (line in allLines) {
+                val dash = line.indexOf('-')
+                if (dash <= 0) continue
+                val start = line.substring(0, dash).trim().toLongOrNull(16) ?: continue
+                if (firstMatch == 0L) firstMatch = start
+                if (!line.contains(" r") || !line.contains("p ")) continue
+                val magic = nativeReadInt(pid, start)
+                if (magic == 0x464C457F && !elfCands.contains(start)) {
+                    elfCands.add(start)
+                }
+            }
+            for (cand in elfCands) {
+                if (nativeReadLong(pid, cand + GAME_FACADE) > 0x10000000L) return cand
+                if (nativeReadLong(pid, cand + GAME_FACADE_ALT) > 0x10000000L) return cand
+            }
+            if (elfCands.isNotEmpty()) return elfCands[0]
+            firstMatch
+        } catch (_: Exception) {
+            0L
+        }
+    }
+
+    fun readAsciiName(bb: ByteBuffer, offset: Int, maxLen: Int): String {
+        var n = 0
+        val tmp = ByteArray(maxLen)
+        while (n < maxLen) {
+            val b = bb.get(offset + n)
+            if (b == 0.toByte()) break
+            tmp[n++] = b
+        }
+        return if (n == 0) "" else String(tmp, 0, n, StandardCharsets.US_ASCII)
+    }
+
+    private val logShieldDomains = arrayOf(
+        "bdnetwork.ggpolarbear.com",
+        "bdnetwork.ggblueshark.com",
+        "bdevent.ggpolarbear.com",
+        "jncgkt.inapps.appsflyersdk.com",
+        "jncgkt.launches.appsflyersdk.com",
+        "firebase-settings.crashlytics.com",
+        "crashlyticsreports-pa.googleapis.com",
+        "firebaselogging-pa.googleapis.com",
+        "firebaselogging.googleapis.com",
+        "app-measurement.com",
+        "aaid.umeng.com",
+        "ulogs.umeng.com"
+    )
+
+    fun applyLogShield(enable: Boolean): Boolean {
+        return try {
+            val cmd = if (enable) {
+                val v4 = LinkedHashSet<String>()
+                val v6 = LinkedHashSet<String>()
+                for (dom in logShieldDomains) {
+                    try {
+                        for (addr in InetAddress.getAllByName(dom)) {
+                            val host = addr.hostAddress ?: continue
+                            when (addr) {
+                                is Inet4Address -> v4.add(host)
+                                is Inet6Address -> v6.add(host.substringBefore('%'))
+                            }
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
+                val v4Rules = v4.joinToString("\n") { "iptables -A NIN_LOG_SHIELD -d $it -j DROP 2>/dev/null" }
+                val v6Rules = v6.joinToString("\n") { "ip6tables -A NIN_LOG_SHIELD -d $it -j DROP 2>/dev/null" }
+                """
+                UID=$(awk '/^com\.dts\.freefiremax[[:space:]]/{print $2; exit}' /data/system/packages.list)
+                [ -z "${'$'}UID" ] && exit 1
+                echo "${'$'}UID" > /data/local/tmp/.ff_uid
+                iptables -D OUTPUT -m owner --uid-owner "${'$'}UID" -j NIN_LOG_SHIELD 2>/dev/null || true
+                iptables -N NIN_LOG_SHIELD 2>/dev/null || true
+                iptables -F NIN_LOG_SHIELD
+                $v4Rules
+                iptables -A NIN_LOG_SHIELD -j RETURN
+                iptables -I OUTPUT 1 -m owner --uid-owner "${'$'}UID" -j NIN_LOG_SHIELD
+                ip6tables -D OUTPUT -m owner --uid-owner "${'$'}UID" -j NIN_LOG_SHIELD 2>/dev/null || true
+                ip6tables -N NIN_LOG_SHIELD 2>/dev/null || true
+                ip6tables -F NIN_LOG_SHIELD
+                $v6Rules
+                ip6tables -A NIN_LOG_SHIELD -j RETURN
+                ip6tables -I OUTPUT 1 -m owner --uid-owner "${'$'}UID" -j NIN_LOG_SHIELD 2>/dev/null || true
+                """.trimIndent()
+            } else {
+                """
+                UID=$(cat /data/local/tmp/.ff_uid 2>/dev/null)
+                [ -n "${'$'}UID" ] && iptables -D OUTPUT -m owner --uid-owner "${'$'}UID" -j NIN_LOG_SHIELD 2>/dev/null || true
+                [ -n "${'$'}UID" ] && ip6tables -D OUTPUT -m owner --uid-owner "${'$'}UID" -j NIN_LOG_SHIELD 2>/dev/null || true
+                iptables -F NIN_LOG_SHIELD 2>/dev/null || true
+                iptables -X NIN_LOG_SHIELD 2>/dev/null || true
+                ip6tables -F NIN_LOG_SHIELD 2>/dev/null || true
+                ip6tables -X NIN_LOG_SHIELD 2>/dev/null || true
+                """.trimIndent()
+            }
+            val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
+            proc.waitFor() == 0 && enable
+        } catch (_: Exception) {
+            false
+        }
+    }
+}

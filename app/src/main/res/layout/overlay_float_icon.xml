@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/btnFloatIcon"
+    android:layout_width="48dp"
+    android:layout_height="48dp"
+    android:background="@drawable/bg_float_icon"
+    android:fontFamily="sans-serif-medium"
+    android:gravity="center"
+    android:text="@string/brand_float_short"
+    android:textColor="@color/accent_orange_light"
+    android:textSize="12sp"
+    android:textStyle="bold" />

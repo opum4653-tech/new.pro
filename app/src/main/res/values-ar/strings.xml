@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NEW PRO MOD</string>
+    <string name="brand_title">NEW PRO MOD</string>
+    <string name="brand_float_short">NEW</string>
+    <string name="main_subtitle">طبقة ألعاب احترافية</string>
+
+    <string name="btn_start_overlay">تشغيل الطبقة</string>
+    <string name="btn_stop_overlay">إيقاف الطبقة</string>
+    <string name="btn_master_start">بدء</string>
+    <string name="lbl_starting_engine">جارٍ تشغيل المحرك...</string>
+    <string name="toast_grant_overlay">يرجى منح إذن الظهور فوق التطبيقات أولاً</string>
+    <string name="toast_overlay_started">تم تشغيل NEW PRO MOD</string>
+    <string name="toast_overlay_stopped">تم إيقاف الطبقة</string>
+
+    <string name="notif_channel_name">طبقة NEW PRO MOD</string>
+    <string name="notif_title">NEW PRO MOD</string>
+    <string name="notif_text">الطبقة نشطة</string>
+
+    <string name="tab_status">الحالة</string>
+    <string name="tab_esp">ESP</string>
+    <string name="tab_aim">التصويب</string>
+    <string name="tab_sys">النظام</string>
+    <string name="cd_close">إغلاق</string>
+    <string name="cd_logo">الشعار</string>
+
+    <string name="lbl_esp_box">مربع ESP</string>
+    <string name="lbl_esp_line">خط ESP</string>
+    <string name="lbl_line_anchor">نقطة الخط</string>
+    <string name="anchor_top">أعلى</string>
+    <string name="anchor_center">وسط</string>
+    <string name="anchor_bottom">أسفل</string>
+    <string name="lbl_esp_health">شريط الصحة</string>
+    <string name="lbl_esp_distance">المسافة</string>
+    <string name="lbl_esp_name">اسم اللاعب</string>
+    <string name="lbl_esp_count">عدد الأعداء</string>
+    <string name="lbl_show_bots">إظهار البوتات</string>
+    <string name="lbl_esp_max_dist">أقصى مسافة ESP</string>
+
+    <string name="lbl_aim_enable">تفعيل التصويب التلقائي</string>
+    <string name="lbl_aim_show_fov">إظهار دائرة FOV</string>
+    <string name="lbl_aim_fov">نطاق FOV (px)</string>
+    <string name="lbl_aim_smooth">سلاسة التصويب (%)</string>
+    <string name="lbl_aim_trigger">وضع التفعيل</string>
+    <string name="trigger_always">دائماً</string>
+    <string name="trigger_fire">عند الإطلاق</string>
+    <string name="trigger_scope">عند المنظار</string>
+    <string name="trigger_fire_scope">إطلاق|منظار</string>
+    <string name="lbl_aim_bone">نقطة الهدف</string>
+    <string name="bone_head">الرأس</string>
+    <string name="bone_neck">الرقبة</string>
+    <string name="bone_chest">الصدر</string>
+    <string name="lbl_aim_ignore_knocked">تجاهل المسقطين</string>
+    <string name="lbl_aim_ignore_bots">تجاهل البوتات</string>
+    <string name="lbl_aim_max_dist">أقصى مسافة تصويب (m)</string>
+
+    <string name="lbl_streamer_mode">وضع البث (حظر التسجيل/اللقطات)</string>
+    <string name="lbl_log_shield">درع السجلات (iptables)</string>
+    <string name="btn_exit_overlay">إغلاق NEW PRO MOD</string>
+
+    <string name="lbl_st_overlay_perm">إذن الطبقة:</string>
+    <string name="lbl_st_brand">الاسم:</string>
+    <string name="lbl_st_engine">المحرك:</string>
+    <string name="lbl_st_protection">الحماية:</string>
+    <string name="lbl_st_pid">معرف اللعبة:</string>
+    <string name="lbl_st_in_match">في المباراة:</string>
+    <string name="lbl_st_enemies">الأعداء:</string>
+    <string name="lbl_st_shield">درع السجلات:</string>
+
+    <string name="status_granted">ممنوح</string>
+    <string name="status_required">مطلوب</string>
+    <string name="status_active">نشط</string>
+    <string name="status_active_jni">نشط</string>
+    <string name="status_offline">غير متصل</string>
+    <string name="status_enabled">مفعل</string>
+    <string name="status_unknown">غير معروف</string>
+    <string name="status_idle">خامل</string>
+    <string name="status_waiting">بانتظار اللعبة</string>
+    <string name="status_yes">نعم</string>
+    <string name="status_no">لا</string>
+    <string name="status_lobby">اللوبي / خامل</string>
+    <string name="status_off">متوقف</string>
+</resources>

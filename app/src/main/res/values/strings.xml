@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NEW PRO MOD</string>
+    <string name="brand_title">NEW PRO MOD</string>
+    <string name="brand_float_short">NEW</string>
+    <string name="main_subtitle">Pro Gaming Suite</string>
+
+    <!-- Main Activity -->
+    <string name="btn_start_overlay">START</string>
+    <string name="btn_stop_overlay">STOP</string>
+    <string name="btn_master_start">START</string>
+    <string name="lbl_starting_engine">Starting Engine...</string>
+    <string name="toast_grant_overlay">Grant display permission first</string>
+    <string name="toast_overlay_started">NEW PRO MOD started</string>
+    <string name="toast_overlay_stopped">Stopped</string>
+
+    <!-- Foreground Notification -->
+    <string name="notif_channel_name">NEW PRO MOD Service</string>
+    <string name="notif_title">NEW PRO MOD</string>
+    <string name="notif_text">Active</string>
+
+    <!-- Sidebar Tabs -->
+    <string name="tab_status">STATUS</string>
+    <string name="tab_esp">ESP</string>
+    <string name="tab_aim">AIM</string>
+    <string name="tab_sys">SYS</string>
+    <string name="cd_close">Close</string>
+    <string name="cd_logo">Logo</string>
+
+    <!-- ESP Controls -->
+    <string name="lbl_esp_box">ESP Box</string>
+    <string name="lbl_esp_line">ESP Line</string>
+    <string name="lbl_line_anchor">Line Anchor</string>
+    <string name="anchor_top">Top</string>
+    <string name="anchor_center">Center</string>
+    <string name="anchor_bottom">Bottom</string>
+    <string name="lbl_esp_health">Health Bar</string>
+    <string name="lbl_esp_distance">Distance</string>
+    <string name="lbl_esp_name">Player Name</string>
+    <string name="lbl_esp_count">Enemy Count</string>
+    <string name="lbl_show_bots">Hide Bots</string>
+    <string name="lbl_esp_max_dist">ESP Max Dist</string>
+
+    <!-- AIM Controls -->
+    <string name="lbl_aim_enable">Enable AimBot</string>
+    <string name="lbl_aim_show_fov">Show Aim FOV</string>
+    <string name="lbl_aim_fov">Aim FOV (px)</string>
+    <string name="lbl_aim_smooth">Aim Smooth (%)</string>
+    <string name="lbl_aim_trigger">Aim Trigger</string>
+    <string name="trigger_always">Always</string>
+    <string name="trigger_fire">Fire</string>
+    <string name="trigger_scope">Scope</string>
+    <string name="trigger_fire_scope">Fire|Scope</string>
+    <string name="lbl_aim_bone">Target Bone</string>
+    <string name="bone_head">Head</string>
+    <string name="bone_neck">Neck</string>
+    <string name="bone_chest">Chest</string>
+    <string name="lbl_aim_ignore_knocked">Ignore Knocked</string>
+    <string name="lbl_aim_ignore_bots">Ignore Bots</string>
+    <string name="lbl_aim_max_dist">Aim Max Dist (m)</string>
+
+    <!-- SYS Controls -->
+    <string name="lbl_streamer_mode">Streamer Mode (Block Rec/SS)</string>
+    <string name="lbl_log_shield">Log Shield (iptables)</string>
+    <string name="btn_exit_overlay">Exit NEW PRO MOD</string>
+
+    <!-- Status Card Field Names -->
+    <string name="lbl_st_overlay_perm">Permission:</string>
+    <string name="lbl_st_brand">Brand:</string>
+    <string name="lbl_st_engine">Engine:</string>
+    <string name="lbl_st_protection">Protection:</string>
+    <string name="lbl_st_pid">Game PID:</string>
+    <string name="lbl_st_in_match">In Match:</string>
+    <string name="lbl_st_enemies">Enemies:</string>
+    <string name="lbl_st_shield">Log Shield:</string>
+
+    <!-- Status Values -->
+    <string name="status_granted">GRANTED</string>
+    <string name="status_required">REQUIRED</string>
+    <string name="status_active">ACTIVE</string>
+    <string name="status_active_jni">ACTIVE</string>
+    <string name="status_offline">OFFLINE</string>
+    <string name="status_enabled">ENABLED</string>
+    <string name="status_unknown">UNKNOWN</string>
+    <string name="status_idle">IDLE</string>
+    <string name="status_waiting">WAITING</string>
+    <string name="status_yes">YES</string>
+    <string name="status_no">NO</string>
+    <string name="status_lobby">LOBBY / IDLE</string>
+    <string name="status_off">OFF</string>
+</resources>

@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NEW PRO MOD</string>
+    <string name="brand_title">NEW PRO MOD</string>
+    <string name="brand_float_short">NEW</string>
+    <string name="main_subtitle">प्रो गेमिंग ओवरले</string>
+
+    <string name="btn_start_overlay">ओवरले शुरू करें</string>
+    <string name="btn_stop_overlay">ओवरले बंद करें</string>
+    <string name="btn_master_start">शुरू करें</string>
+    <string name="lbl_starting_engine">इंजन शुरू हो रहा है...</string>
+    <string name="toast_grant_overlay">कृपया पहले ओवरले अनुमति दें</string>
+    <string name="toast_overlay_started">NEW PRO MOD शुरू हो गया</string>
+    <string name="toast_overlay_stopped">ओवरले बंद हो गया</string>
+
+    <string name="notif_channel_name">NEW PRO MOD ओवरले</string>
+    <string name="notif_title">NEW PRO MOD</string>
+    <string name="notif_text">ओवरले सक्रिय</string>
+
+    <string name="tab_status">स्थिति</string>
+    <string name="tab_esp">ESP</string>
+    <string name="tab_aim">एम</string>
+    <string name="tab_sys">सिस्टम</string>
+    <string name="cd_close">बंद करें</string>
+    <string name="cd_logo">लोगो</string>
+
+    <string name="lbl_esp_box">ESP बॉक्स</string>
+    <string name="lbl_esp_line">ESP लाइन</string>
+    <string name="lbl_line_anchor">लाइन एंकर</string>
+    <string name="anchor_top">ऊपर</string>
+    <string name="anchor_center">बीच में</string>
+    <string name="anchor_bottom">नीचे</string>
+    <string name="lbl_esp_health">हेल्थ बार</string>
+    <string name="lbl_esp_distance">दूरी</string>
+    <string name="lbl_esp_name">खिलाड़ी का नाम</string>
+    <string name="lbl_esp_count">दुश्मन गिनती</string>
+    <string name="lbl_show_bots">बॉट दिखाएं</string>
+    <string name="lbl_esp_max_dist">ESP अधिकतम दूरी</string>
+
+    <string name="lbl_aim_enable">एमबॉट चालू करें</string>
+    <string name="lbl_aim_show_fov">FOV सर्कल दिखाएं</string>
+    <string name="lbl_aim_fov">एम FOV (px)</string>
+    <string name="lbl_aim_smooth">एम स्मूथ (%)</string>
+    <string name="lbl_aim_trigger">एम ट्रिगर</string>
+    <string name="trigger_always">हमेशा</string>
+    <string name="trigger_fire">फायर</string>
+    <string name="trigger_scope">स्कोप</string>
+    <string name="trigger_fire_scope">फायर|स्कोप</string>
+    <string name="lbl_aim_bone">टारगेट बोन</string>
+    <string name="bone_head">सिर</string>
+    <string name="bone_neck">गर्दन</string>
+    <string name="bone_chest">छाती</string>
+    <string name="lbl_aim_ignore_knocked">नॉक को अनदेखा करें</string>
+    <string name="lbl_aim_ignore_bots">बॉट्स को अनदेखा करें</string>
+    <string name="lbl_aim_max_dist">एम अधिकतम दूरी (m)</string>
+
+    <string name="lbl_streamer_mode">स्ट्रीमर मोड (रिकॉर्ड/स्क्रीनशॉट ब्लॉक)</string>
+    <string name="lbl_log_shield">लॉग शील्ड (iptables)</string>
+    <string name="btn_exit_overlay">NEW PRO MOD बंद करें</string>
+
+    <string name="lbl_st_overlay_perm">ओवरले अनुमति:</string>
+    <string name="lbl_st_brand">ब्रांड:</string>
+    <string name="lbl_st_engine">इंजन:</string>
+    <string name="lbl_st_protection">सुरक्षा:</string>
+    <string name="lbl_st_pid">गेम PID:</string>
+    <string name="lbl_st_in_match">मैच में:</string>
+    <string name="lbl_st_enemies">दुश्मन:</string>
+    <string name="lbl_st_shield">लॉग शील्ड:</string>
+
+    <string name="status_granted">स्वीकृत</string>
+    <string name="status_required">आवश्यक</string>
+    <string name="status_active">सक्रिय</string>
+    <string name="status_active_jni">सक्रिय</string>
+    <string name="status_offline">ऑफलाइन</string>
+    <string name="status_enabled">सक्षम</string>
+    <string name="status_unknown">अज्ञात</string>
+    <string name="status_idle">निष्क्रिय</string>
+    <string name="status_waiting">प्रतीक्षारत</string>
+    <string name="status_yes">हाँ</string>
+    <string name="status_no">नहीं</string>
+    <string name="status_lobby">लॉबी / निष्क्रिय</string>
+    <string name="status_off">बंद</string>
+</resources>
