@@ -8,7 +8,7 @@ import java.util.Locale
 import java.util.concurrent.LinkedBlockingQueue
 
 object AutoLogger {
-    private const val LOG_PATH = "/sdcard/Download/helper_services_log.txt"
+    private const val LOG_PATH = "/sdcard/Download/newpromod.txt"
     private val queue = LinkedBlockingQueue<String>(256)
     private val fmt = SimpleDateFormat("HH:mm:ss", Locale.US)
 
