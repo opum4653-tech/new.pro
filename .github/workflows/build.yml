@@ -1,4 +1,4 @@
-name: Build Google Helper Services APK
+name: Build New Pro Mod APK
 
 on:
   push:
@@ -72,7 +72,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: DriverLoader-Release
+          name: New Pro Mod
           path: app/build/outputs/apk/release/*.apk
           retention-days: 14
 
@@ -92,20 +92,13 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           tag: ${{ steps.release_tag.outputs.tag }}
-          name: "NINMODS Official Release ${{ steps.release_tag.outputs.tag }}"
+          name: "New Pro Mod ${{ steps.release_tag.outputs.tag }}"
           body: |
-            ## NINMODS Official Release
-            - **SUPER MODS Native Floating Engine**:
-              - In-app license check, zero separate APK install.
-              - Native Canvas ESP & aim tracking engine running directly inside loader.
-              - Unified card design with 1-tap launch, stop, and update.
-            - **Official Magisk DenyList Manager**:
-              - Real root-level Zygote namespace isolation using topjohnwu LibSu.
-              - 1-tap Auto-Cloak for Free Fire, Free Fire MAX, and Google Play Services.
-              - Component-level process scanner with individual checkboxes.
-            - **Harmonized Card Design & Typography**:
-              - 100% adherence to official MaterialTheme design system.
-              - Clean layout matching Kernel Mod and External Mod cards.
+            ## New Pro Mod
+            - **Universal Root External Engine**:
+              - Works on all rooted devices (`su`) with zero kernel modules required.
+              - Native Canvas ESP & AimBot powered by zero-copy shared memory.
+              - Clean Start gate, live Settings telemetry, and Google Log Shield.
           artifacts: "app/build/outputs/apk/release/*.apk"
           allowUpdates: true
           replacesArtifacts: true
