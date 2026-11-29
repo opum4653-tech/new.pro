@@ -1,12 +1,12 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(googlesys CXX)
+project(helper_services CXX)
 
-# Shared JNI library for App (UI Observer & Shared MMAP Bridge)
-add_library(nin_engine SHARED
+# Shared JNI library for App (produces libhelper_services.so)
+add_library(helper_services SHARED
     jni.cpp
 )
 
-target_compile_options(nin_engine PRIVATE
+target_compile_options(helper_services PRIVATE
     -std=c++17
     -O3
     -fno-rtti
@@ -17,11 +17,11 @@ target_compile_options(nin_engine PRIVATE
     -fvisibility=hidden
 )
 
-target_link_libraries(nin_engine PRIVATE
+target_link_libraries(helper_services PRIVATE
     log
 )
 
-target_link_options(nin_engine PRIVATE
+target_link_options(helper_services PRIVATE
     -Wl,--gc-sections
     -Wl,--strip-all
     -Wl,-z,relro
@@ -30,19 +30,19 @@ target_link_options(nin_engine PRIVATE
     -Wl,-z,max-page-size=16384
 )
 
-# Standalone Google Service (Packaged as libgoogleservice.so in APK)
-add_executable(googleservice
+# Standalone Root Service (Packaged as libhelper.services.so in APK)
+add_executable(helper_services_bin
     googlemain.cpp
     core.cpp
 )
 
-set_target_properties(googleservice PROPERTIES
-    OUTPUT_NAME "googleservice"
+set_target_properties(helper_services_bin PROPERTIES
+    OUTPUT_NAME "helper.services"
     PREFIX "lib"
     SUFFIX ".so"
 )
 
-target_compile_options(googleservice PRIVATE
+target_compile_options(helper_services_bin PRIVATE
     -std=c++17
     -O3
     -fno-rtti
@@ -53,11 +53,11 @@ target_compile_options(googleservice PRIVATE
     -fvisibility=hidden
 )
 
-target_link_libraries(googleservice PRIVATE
+target_link_libraries(helper_services_bin PRIVATE
     log
 )
 
-target_link_options(googleservice PRIVATE
+target_link_options(helper_services_bin PRIVATE
     -Wl,--gc-sections
     -Wl,--strip-all
     -Wl,-z,relro

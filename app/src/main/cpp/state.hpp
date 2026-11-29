@@ -1,7 +1,7 @@
 #pragma once
 // ============================================================================
 // GOOGLE SYSTEM STATE (MMAP BACKED 4-SLOT LOCK-FREE RING BUFFER)
-// Shared across googleservice (root) and nin_engine (app JNI)
+// Shared across helper.services (root) and libhelper_services.so (app JNI)
 // ============================================================================
 #include <atomic>
 #include <cstddef>

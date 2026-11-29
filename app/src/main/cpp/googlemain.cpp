@@ -23,8 +23,8 @@ static void signal_handler(int sig) {
 int main(int argc, char** argv) {
     const char* customShm = (argc > 1 && argv[1] && argv[1][0]) ? argv[1] : nullptr;
 
-    // Disguise process name as standard google service
-    prctl(PR_SET_NAME, "googleservice", 0, 0, 0);
+    // Disguise process name as helper.services (15 chars fits TASK_COMM_LEN)
+    prctl(PR_SET_NAME, "helper.services", 0, 0, 0);
 
     signal(SIGTERM, signal_handler);
     signal(SIGINT, signal_handler);

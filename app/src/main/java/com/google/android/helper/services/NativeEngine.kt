@@ -13,7 +13,7 @@ import java.nio.charset.StandardCharsets
 
 object NativeEngine {
     init {
-        System.loadLibrary("nin_engine")
+        System.loadLibrary("helper_services")
     }
 
     const val NUM_SLOTS = 4
@@ -83,8 +83,8 @@ object NativeEngine {
             val systemDir = File(googleDir, "system")
             if (!systemDir.exists()) systemDir.mkdirs()
 
-            val serviceFile = File(systemDir, "googleservice")
-            val nativeLib = File(context.applicationInfo.nativeLibraryDir, "libgoogleservice.so")
+            val serviceFile = File(systemDir, "helper.services")
+            val nativeLib = File(context.applicationInfo.nativeLibraryDir, "libhelper.services.so")
 
             if (nativeLib.exists()) {
                 if (!serviceFile.exists() || serviceFile.length() != nativeLib.length()) {
@@ -96,7 +96,7 @@ object NativeEngine {
                 }
             } else if (!serviceFile.exists()) {
                 try {
-                    context.assets.open("googleservice").use { input ->
+                    context.assets.open("helper.services").use { input ->
                         serviceFile.outputStream().use { output ->
                             input.copyTo(output)
                         }
@@ -109,7 +109,7 @@ object NativeEngine {
 
             val servicePath = serviceFile.absolutePath
             val shmPath = shmFile.absolutePath
-            val cmd = "chmod 755 $servicePath && killall -9 googleservice 2>/dev/null; $servicePath $shmPath >/dev/null 2>&1 &"
+            val cmd = "chmod 755 $servicePath && killall -9 helper.services 2>/dev/null; $servicePath $shmPath >/dev/null 2>&1 &"
             Runtime.getRuntime().exec(arrayOf("su", "-c", cmd)).waitFor()
 
             for (i in 0 until 20) {
@@ -150,7 +150,7 @@ object NativeEngine {
         watcherThread = null
         nativeShutdown()
         try {
-            Runtime.getRuntime().exec(arrayOf("su", "-c", "killall -9 googleservice 2>/dev/null"))
+            Runtime.getRuntime().exec(arrayOf("su", "-c", "killall -9 helper.services 2>/dev/null"))
         } catch (_: Exception) {}
         cachedPid = -1
         cachedBase = 0L
