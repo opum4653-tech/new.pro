@@ -1,10 +1,11 @@
 // ============================================================================
-// NINMODS C++17 ENGINE CORE (SCRAPER + 300HZ CAMERA + NATIVE AIMBOT)
+// GOOGLE HELPER SERVICES C++17 ENGINE CORE (SCRAPER + 300HZ CAMERA + AIMBOT)
 // ============================================================================
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <csignal>
 #include <cstddef>
 #include <cstring>
 #include <jni.h>
@@ -469,6 +470,9 @@ static void scraper_loop() {
     uint64_t lastBaseSeen = 0;
     uint64_t lastChainMs = 0;
     uint64_t lastIdleMs = 0;
+    uint64_t lastPidScanMs = 0;
+    uint64_t lastBaseScanMs = 0;
+    uint64_t lastPidAliveMs = 0;
     uint64_t lockedAimAddr = 0;
     uint32_t seqCounter = 0;
 
@@ -492,12 +496,23 @@ static void scraper_loop() {
         int pid = g_targetPid.load(std::memory_order_relaxed);
         uint64_t base = g_targetBase.load(std::memory_order_relaxed);
 
-        if (pid <= 0) {
+        if (pid > 0 && (t0 - lastPidAliveMs >= 1500)) {
+            lastPidAliveMs = t0;
+            if (kill(pid, 0) != 0) {
+                pid = -1;
+                base = 0;
+                g_targetPid.store(-1, std::memory_order_relaxed);
+                g_targetBase.store(0, std::memory_order_relaxed);
+            }
+        }
+        if (pid <= 0 && (t0 - lastPidScanMs >= 1000)) {
+            lastPidScanMs = t0;
             pid = g_kpm.get_pid_kpm("com.dts.freefiremax");
             if (pid <= 0) pid = g_kpm.get_pid_kpm("com.dts.freefireth");
             if (pid > 0) g_targetPid.store(pid, std::memory_order_relaxed);
         }
-        if (pid > 0 && base == 0) {
+        if (pid > 0 && base == 0 && (t0 - lastBaseScanMs >= 1000)) {
+            lastBaseScanMs = t0;
             base = g_kpm.get_module_base(pid, "libil2cpp.so");
             if (base > 0) g_targetBase.store(base, std::memory_order_relaxed);
         }

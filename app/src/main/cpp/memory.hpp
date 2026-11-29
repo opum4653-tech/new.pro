@@ -134,25 +134,37 @@ public:
         if (!fp) return 0;
 
         char line[512];
-        uint64_t base = 0;
+        uint64_t elfCands[8]{};
+        int elfCount = 0;
+        uint64_t firstMatch = 0;
         while (fgets(line, sizeof(line), fp)) {
-            if (strstr(line, modName)) {
-                unsigned long long start = 0;
-                if (sscanf(line, "%llx-", &start) == 1 && start > 0) {
-                    // Verify ELF header: 0x7F 'E' 'L' 'F'
-                    uint32_t magic = 0;
-                    if (read_mem(pid, static_cast<uint64_t>(start), &magic, sizeof(magic)) && magic == 0x464C457F) {
-                        base = static_cast<uint64_t>(start);
-                        break;
-                    }
-                    if (base == 0 && strstr(line, " r-")) {
-                        base = static_cast<uint64_t>(start);
-                    }
+            if (!strstr(line, modName)) continue;
+            unsigned long long start = 0;
+            if (sscanf(line, "%llx-", &start) != 1 || start == 0) continue;
+            uint64_t addr = static_cast<uint64_t>(start);
+            if (firstMatch == 0) firstMatch = addr;
+            if (!strstr(line, " r") || !strstr(line, "p ")) continue;
+            uint32_t magic = 0;
+            if (read_mem(pid, addr, &magic, sizeof(magic)) && magic == 0x464C457F) {
+                bool dup = false;
+                for (int i = 0; i < elfCount; i++) {
+                    if (elfCands[i] == addr) { dup = true; break; }
+                }
+                if (!dup && elfCount < 8) {
+                    elfCands[elfCount++] = addr;
                 }
             }
         }
         fclose(fp);
-        return base;
+
+        for (int i = 0; i < elfCount; i++) {
+            uint64_t p1 = rpm<uint64_t>(pid, elfCands[i] + 0xAD68E18ULL);
+            if (p1 > 0x10000000ULL) return elfCands[i];
+            uint64_t p2 = rpm<uint64_t>(pid, elfCands[i] + 0xAD6DC18ULL);
+            if (p2 > 0x10000000ULL) return elfCands[i];
+        }
+        if (elfCount > 0) return elfCands[0];
+        return firstMatch;
     }
 
     bool read_mem(int pid, uint64_t addr, void* buf, size_t size) {
