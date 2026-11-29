@@ -628,6 +628,9 @@ class FloatingMenuService : Service() {
                 ModConfig.kpmActive = (kpmBits and 1) != 0 || serviceAlive
                 ModConfig.physWalk = (kpmBits and 2) != 0 || serviceAlive
                 if (ok) {
+                    if (ModConfig.logShieldEnabled) {
+                        ModConfig.logShieldActive = NativeEngine.applyLogShield(true)
+                    }
                     Thread.sleep(300)
                 }
             } catch (t: Throwable) {

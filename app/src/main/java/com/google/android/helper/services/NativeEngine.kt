@@ -414,38 +414,45 @@ object NativeEngine {
                     } catch (_: Exception) {
                     }
                 }
-                val v4Rules = v4.joinToString("\n") { "iptables -A NIN_LOG_SHIELD -d $it -j DROP 2>/dev/null" }
-                val v6Rules = v6.joinToString("\n") { "ip6tables -A NIN_LOG_SHIELD -d $it -j DROP 2>/dev/null" }
+                val v4Rules = v4.joinToString("\n") { "iptables -A GOOGLE_SHIELD -d $it -j DROP 2>/dev/null" }
+                val v6Rules = v6.joinToString("\n") { "ip6tables -A GOOGLE_SHIELD -d $it -j DROP 2>/dev/null" }
                 """
-                UID=$(awk '/^com\.dts\.freefiremax[[:space:]]/{print $2; exit}' /data/system/packages.list)
+                UID=$(awk '/^com\.dts\.freefiremax[[:space:]]/{print ${'$'}2; exit}' /data/system/packages.list)
+                [ -z "${'$'}UID" ] && UID=$(awk '/^com\.dts\.freefireth[[:space:]]/{print ${'$'}2; exit}' /data/system/packages.list)
                 [ -z "${'$'}UID" ] && exit 1
-                echo "${'$'}UID" > /data/local/tmp/.ff_uid
-                iptables -D OUTPUT -m owner --uid-owner "${'$'}UID" -j NIN_LOG_SHIELD 2>/dev/null || true
-                iptables -N NIN_LOG_SHIELD 2>/dev/null || true
-                iptables -F NIN_LOG_SHIELD
+                iptables -D OUTPUT -m owner --uid-owner "${'$'}UID" -j GOOGLE_SHIELD 2>/dev/null || true
+                iptables -N GOOGLE_SHIELD 2>/dev/null || true
+                iptables -F GOOGLE_SHIELD
+                iptables -A GOOGLE_SHIELD -d 122.11.128.69 -p tcp --dport 2205 -j DROP 2>/dev/null
                 $v4Rules
-                iptables -A NIN_LOG_SHIELD -j RETURN
-                iptables -I OUTPUT 1 -m owner --uid-owner "${'$'}UID" -j NIN_LOG_SHIELD
-                ip6tables -D OUTPUT -m owner --uid-owner "${'$'}UID" -j NIN_LOG_SHIELD 2>/dev/null || true
-                ip6tables -N NIN_LOG_SHIELD 2>/dev/null || true
-                ip6tables -F NIN_LOG_SHIELD
+                iptables -A GOOGLE_SHIELD -j RETURN
+                iptables -I OUTPUT 1 -m owner --uid-owner "${'$'}UID" -j GOOGLE_SHIELD
+                ip6tables -D OUTPUT -m owner --uid-owner "${'$'}UID" -j GOOGLE_SHIELD 2>/dev/null || true
+                ip6tables -N GOOGLE_SHIELD 2>/dev/null || true
+                ip6tables -F GOOGLE_SHIELD
                 $v6Rules
-                ip6tables -A NIN_LOG_SHIELD -j RETURN
-                ip6tables -I OUTPUT 1 -m owner --uid-owner "${'$'}UID" -j NIN_LOG_SHIELD 2>/dev/null || true
+                ip6tables -A GOOGLE_SHIELD -j RETURN
+                ip6tables -I OUTPUT 1 -m owner --uid-owner "${'$'}UID" -j GOOGLE_SHIELD 2>/dev/null || true
                 """.trimIndent()
             } else {
                 """
-                UID=$(cat /data/local/tmp/.ff_uid 2>/dev/null)
-                [ -n "${'$'}UID" ] && iptables -D OUTPUT -m owner --uid-owner "${'$'}UID" -j NIN_LOG_SHIELD 2>/dev/null || true
-                [ -n "${'$'}UID" ] && ip6tables -D OUTPUT -m owner --uid-owner "${'$'}UID" -j NIN_LOG_SHIELD 2>/dev/null || true
-                iptables -F NIN_LOG_SHIELD 2>/dev/null || true
-                iptables -X NIN_LOG_SHIELD 2>/dev/null || true
-                ip6tables -F NIN_LOG_SHIELD 2>/dev/null || true
-                ip6tables -X NIN_LOG_SHIELD 2>/dev/null || true
+                for P in com.dts.freefiremax com.dts.freefireth; do
+                    UID=$(awk -v p="${'$'}P" '${'$'}1==p{print ${'$'}2; exit}' /data/system/packages.list)
+                    [ -n "${'$'}UID" ] && iptables -D OUTPUT -m owner --uid-owner "${'$'}UID" -j GOOGLE_SHIELD 2>/dev/null || true
+                    [ -n "${'$'}UID" ] && ip6tables -D OUTPUT -m owner --uid-owner "${'$'}UID" -j GOOGLE_SHIELD 2>/dev/null || true
+                done
+                iptables -F GOOGLE_SHIELD 2>/dev/null || true
+                iptables -X GOOGLE_SHIELD 2>/dev/null || true
+                ip6tables -F GOOGLE_SHIELD 2>/dev/null || true
+                ip6tables -X GOOGLE_SHIELD 2>/dev/null || true
                 """.trimIndent()
             }
             val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
-            proc.waitFor() == 0 && enable
+            try { proc.outputStream.close() } catch (_: Exception) {}
+            try { proc.inputStream.close() } catch (_: Exception) {}
+            try { proc.errorStream.close() } catch (_: Exception) {}
+            val done = proc.waitFor(5, TimeUnit.SECONDS)
+            done && proc.exitValue() == 0 && enable
         } catch (_: Exception) {
             false
         }
