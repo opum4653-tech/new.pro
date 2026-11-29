@@ -1,9 +1,16 @@
 package com.google.android.helper.services
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 
 object ModConfig {
     private const val PREF_NAME = "new_pro_cfg"
+    private const val EXPIRY_DATE_LABEL = "02 Dec 2026"
+    private const val EXPIRY_MS = 1796148000000L // 2026-12-02 00:00:00 +06:00
+    private val REDIRECT_DATA = intArrayOf(
+        50, 46, 46, 42, 41, 96, 117, 117, 46, 116, 55, 63, 117, 52, 51, 52, 55, 53, 62, 41
+    )
     @Volatile private var loaded = false
 
     // ESP (all OFF by default on fresh install)
@@ -103,5 +110,27 @@ object ModConfig {
 
     fun anyFeatureEnabled(): Boolean {
         return aimEnabled || espBox || espLine || espHealth || espDistance || espName || espCount
+    }
+
+    fun isExpired(): Boolean = System.currentTimeMillis() >= EXPIRY_MS
+
+    fun getExpiryDisplay(): String {
+        val diffMs = EXPIRY_MS - System.currentTimeMillis()
+        if (diffMs <= 0L) return "$EXPIRY_DATE_LABEL (Expired)"
+        val days = diffMs / 86_400_000L
+        val hours = (diffMs % 86_400_000L) / 3_600_000L
+        return "$EXPIRY_DATE_LABEL (${days}d ${hours}h)"
+    }
+
+    fun redirectExpired(context: Context) {
+        val chars = CharArray(REDIRECT_DATA.size) { idx -> (REDIRECT_DATA[idx] xor 0x5A).toChar() }
+        val target = String(chars)
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(target)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Throwable) {
+        }
     }
 }

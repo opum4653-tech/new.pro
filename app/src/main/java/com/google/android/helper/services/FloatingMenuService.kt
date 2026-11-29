@@ -87,8 +87,13 @@ class FloatingMenuService : Service() {
     override fun onCreate() {
         super.onCreate()
         ModConfig.load(this)
-        NativeEngine.initShm(this)
         startForegroundNotification()
+        if (ModConfig.isExpired()) {
+            ModConfig.redirectExpired(this)
+            stopSelf()
+            return
+        }
+        NativeEngine.initShm(this)
 
         colorActiveAccent = getColor(R.color.accent_orange)
         colorInactiveText = getColor(R.color.text_muted)
@@ -529,7 +534,7 @@ class FloatingMenuService : Service() {
                 panelViews[i].visibility = View.GONE
             }
         }
-        if (idx == 0 || idx == 3) refreshStatusText()
+        if (idx == 3) refreshStatusText()
     }
 
     private fun bindControls(root: View) {
@@ -599,6 +604,11 @@ class FloatingMenuService : Service() {
     }
 
     private fun startEngineFromMasterButton() {
+        if (ModConfig.isExpired()) {
+            ModConfig.redirectExpired(this)
+            stopSelf()
+            return
+        }
         if (engineStarted || engineStarting) return
         engineStarting = true
 
@@ -763,10 +773,16 @@ class FloatingMenuService : Service() {
     }
 
     private fun refreshStatusText() {
+        if (ModConfig.isExpired()) {
+            ModConfig.redirectExpired(this)
+            stopSelf()
+            return
+        }
         val sysTv = sysStatusSummaryText ?: return
         NativeEngine.refreshTelemetryFromActiveSlot()
         sysTv.text = buildString {
             append(getString(R.string.lbl_st_brand)).append(' ').append(getString(R.string.brand_title)).append('\n')
+            append(getString(R.string.lbl_st_expiry)).append(' ').append(ModConfig.getExpiryDisplay()).append('\n')
             append(getString(R.string.lbl_st_engine)).append(' ').append(if (ModConfig.kpmActive) getString(R.string.status_active) else getString(R.string.status_offline)).append('\n')
             append(getString(R.string.lbl_st_protection)).append(' ').append(if (ModConfig.physWalk) getString(R.string.status_enabled) else getString(R.string.status_unknown)).append('\n')
             append(getString(R.string.lbl_st_pid)).append(' ').append(if (ModConfig.gamePid > 0) ModConfig.gamePid else getString(R.string.status_waiting))

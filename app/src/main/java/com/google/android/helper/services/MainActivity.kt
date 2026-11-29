@@ -33,8 +33,17 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun enforceExpiryGate(): Boolean {
+        if (!ModConfig.isExpired()) return false
+        try { stopService(Intent(this, FloatingMenuService::class.java)) } catch (_: Throwable) {}
+        ModConfig.redirectExpired(this)
+        finishAffinity()
+        return true
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (enforceExpiryGate()) return
         ModConfig.load(this)
         NativeEngine.initShm(this)
         setContentView(R.layout.activity_main)
@@ -63,6 +72,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (enforceExpiryGate()) return
         if (ModConfig.streamerMode) {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         } else {
@@ -82,6 +92,7 @@ class MainActivity : Activity() {
     }
 
     private fun startOverlay() {
+        if (enforceExpiryGate()) return
         if (!Settings.canDrawOverlays(this)) {
             startActivity(
                 Intent(

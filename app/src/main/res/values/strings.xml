@@ -73,6 +73,7 @@
     <string name="lbl_st_in_match">In Match:</string>
     <string name="lbl_st_enemies">Enemies:</string>
     <string name="lbl_st_shield">Log Shield:</string>
+    <string name="lbl_st_expiry" translatable="false">Expiry:</string>
 
     <!-- Status Values -->
     <string name="status_granted">GRANTED</string>
