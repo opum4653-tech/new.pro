@@ -37,7 +37,7 @@ static JavaVM*               g_jvm = nullptr;
 static jobject               g_espGlobalRef = nullptr;
 static jmethodID             g_postInvalidateMid = nullptr;
 
-static KpmClient             g_kpm;
+static thread_local KpmClient g_kpm;
 
 static inline uint64_t now_ms() {
     return static_cast<uint64_t>(
