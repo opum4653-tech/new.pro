@@ -181,7 +181,7 @@ public:
 
         // Tier 2: process_vm_readv fallback
         struct iovec localIov { buf, size };
-        struct iovec remoteIov { reinterpret_cast<void*>(addr), size };
+        struct iovec remoteIov { reinterpret_cast<void*>(static_cast<uintptr_t>(addr)), size };
         ssize_t n = syscall(__NR_process_vm_readv, pid, &localIov, 1, &remoteIov, 1, 0);
         return (n == static_cast<ssize_t>(size));
     }
@@ -200,7 +200,7 @@ public:
 
         // Tier 2: process_vm_writev fallback
         struct iovec localIov { const_cast<void*>(buf), size };
-        struct iovec remoteIov { reinterpret_cast<void*>(addr), size };
+        struct iovec remoteIov { reinterpret_cast<void*>(static_cast<uintptr_t>(addr)), size };
         ssize_t n = syscall(__NR_process_vm_writev, pid, &localIov, 1, &remoteIov, 1, 0);
         return (n == static_cast<ssize_t>(size));
     }
