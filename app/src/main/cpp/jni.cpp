@@ -3,6 +3,7 @@
 // ============================================================================
 #include <jni.h>
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
@@ -12,6 +13,22 @@
 #include "memory.hpp"
 
 static KpmClient             g_jniMem;
+
+static inline uint64_t steady_ms() {
+    return static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count());
+}
+
+static inline bool is_service_live() {
+    if (!g_hub.serviceAlive.load(std::memory_order_acquire)) return false;
+    uint64_t hb = g_hub.lastHeartbeat.load(std::memory_order_acquire);
+    uint64_t now = steady_ms();
+    if (hb == 0 || (now > hb && (now - hb) > 2500ULL)) {
+        return false;
+    }
+    return true;
+}
 static std::atomic<bool>     g_uiRunning{false};
 static std::thread           g_uiThread;
 static std::mutex            g_uiMutex;
@@ -91,31 +108,32 @@ Java_com_google_android_helper_services_NativeEngine_nativeInitShm(
     if (!cstr) return JNI_FALSE;
     SharedHub* hub = get_hub(cstr);
     env->ReleaseStringUTFChars(shmPath, cstr);
-    return (hub != nullptr) ? JNI_TRUE : JNI_FALSE;
+    if (!hub) return JNI_FALSE;
+    if (!is_service_live()) {
+        hub->serviceAlive.store(false, std::memory_order_release);
+    }
+    return JNI_TRUE;
 }
 
 JNIEXPORT jint JNICALL
 Java_com_google_android_helper_services_NativeEngine_nativeTestKpm(JNIEnv* env, jclass clazz) {
     (void)env; (void)clazz;
-    bool phys = false;
-    bool ok = g_jniMem.test_connection(phys);
-    if (g_hub.serviceAlive.load(std::memory_order_relaxed)) {
-        ok = true;
-        phys = true;
+    if (is_service_live()) {
+        return 3; // Bit 1 (Engine OK) | Bit 2 (Root UID 0 OK)
     }
-    return (ok ? 1 : 0) | (phys ? 2 : 0);
+    return 0;
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_google_android_helper_services_NativeEngine_nativeIsServiceAlive(JNIEnv* env, jclass clazz) {
     (void)env; (void)clazz;
-    return g_hub.serviceAlive.load(std::memory_order_relaxed) ? JNI_TRUE : JNI_FALSE;
+    return is_service_live() ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_google_android_helper_services_NativeEngine_nativeIsDaemonAlive(JNIEnv* env, jclass clazz) {
     (void)env; (void)clazz;
-    return g_hub.serviceAlive.load(std::memory_order_relaxed) ? JNI_TRUE : JNI_FALSE;
+    return is_service_live() ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jint JNICALL

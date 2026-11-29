@@ -36,6 +36,7 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 import kotlin.math.abs
 
 class FloatingMenuService : Service() {
@@ -56,6 +57,7 @@ class FloatingMenuService : Service() {
     private lateinit var menuParams: WindowManager.LayoutParams
 
     private var statusSummaryText: TextView? = null
+    private var sysStatusSummaryText: TextView? = null
     private var headerTitleView: TextView? = null
     private var headerAnimator: ValueAnimator? = null
     private var resizeAnimator: ValueAnimator? = null
@@ -90,6 +92,7 @@ class FloatingMenuService : Service() {
     override fun onCreate() {
         super.onCreate()
         ModConfig.load(this)
+        NativeEngine.initShm(this)
         startForegroundNotification()
 
         colorActiveAccent = getColor(R.color.accent_orange)
@@ -268,6 +271,7 @@ class FloatingMenuService : Service() {
         val closeBtn = root.findViewById<ImageButton>(R.id.btnCloseMenu)
         headerTitleView = root.findViewById(R.id.tvHeaderTitle)
         statusSummaryText = root.findViewById(R.id.tvStatusSummary)
+        sysStatusSummaryText = root.findViewById(R.id.tvSysStatusSummary)
         skeletonMenuGroup = root.findViewById(R.id.skeletonMenuStatus)
         contentFrame = root.findViewById(R.id.contentFrame)
         statusPanelGroup = root.findViewById(R.id.panelStatus)
@@ -542,7 +546,7 @@ class FloatingMenuService : Service() {
                 panelViews[i].visibility = View.GONE
             }
         }
-        if (idx == 0) refreshStatusText()
+        if (idx == 0 || idx == 3) refreshStatusText()
     }
 
     private fun bindControls(root: View) {
@@ -625,14 +629,14 @@ class FloatingMenuService : Service() {
             var ok = false
             try {
                 AutoLogger.ensureStarted()
-                NativeEngine.ensureServiceRunning(this@FloatingMenuService)
+                ok = NativeEngine.start(this@FloatingMenuService, espView)
                 val kpmBits = NativeEngine.nativeTestKpm()
                 val serviceAlive = NativeEngine.nativeIsServiceAlive()
                 ModConfig.kpmActive = (kpmBits and 1) != 0 || serviceAlive
                 ModConfig.physWalk = (kpmBits and 2) != 0 || serviceAlive
-                NativeEngine.start(this@FloatingMenuService, espView)
-                Thread.sleep(450)
-                ok = true
+                if (ok) {
+                    Thread.sleep(300)
+                }
             } catch (t: Throwable) {
                 try { AutoLogger.log("MASTER_START_ERR ${t.javaClass.simpleName}: ${t.message}") } catch (_: Throwable) {}
             }
@@ -642,7 +646,6 @@ class FloatingMenuService : Service() {
                 if (!viewsAttached) return@post
                 if (ok) {
                     engineStarted = true
-                    uiHandler.removeCallbacks(statusTicker)
                     statusPanelGroup?.let { TransitionManager.endTransitions(it) }
                     contentFrame?.let { TransitionManager.endTransitions(it) }
                     menuRootGroup?.let {
@@ -657,12 +660,15 @@ class FloatingMenuService : Service() {
                     tabViews[2].visibility = View.VISIBLE
                     tabViews[3].visibility = View.VISIBLE
                     selectTab(1, animate = false)
+                    refreshStatusText()
                 } else {
                     statusPanelGroup?.let {
                         TransitionManager.beginDelayedTransition(it, Fade().setDuration(180))
                     }
                     layoutStartProgress?.visibility = View.GONE
                     btnMasterStart?.visibility = View.VISIBLE
+                    refreshStatusText()
+                    Toast.makeText(this@FloatingMenuService, "Root permission required (SU DENIED)", Toast.LENGTH_LONG).show()
                 }
             }
         }, "new-master-start").start()
@@ -756,7 +762,10 @@ class FloatingMenuService : Service() {
             menuCardView.startAnimation(AnimationUtils.loadAnimation(this, android.R.anim.fade_in))
             if (headerAnimator?.isStarted != true) headerAnimator?.start()
             else headerAnimator?.resume()
+            uiHandler.removeCallbacks(statusTicker)
+            uiHandler.post(statusTicker)
         } else {
+            uiHandler.removeCallbacks(statusTicker)
             headerAnimator?.pause()
             val maxX = (dm.widthPixels - iconParams.width).coerceAtLeast(0)
             val maxY = (dm.heightPixels - iconParams.height).coerceAtLeast(0)
@@ -771,9 +780,11 @@ class FloatingMenuService : Service() {
     }
 
     private fun refreshStatusText() {
-        val tv = statusSummaryText ?: return
+        val tv = statusSummaryText
+        val sysTv = sysStatusSummaryText
+        if (tv == null && sysTv == null) return
         NativeEngine.refreshTelemetryFromActiveSlot()
-        tv.text = buildString {
+        val text = buildString {
             append(getString(R.string.lbl_st_brand)).append(' ').append(getString(R.string.brand_title)).append('\n')
             append(getString(R.string.lbl_st_engine)).append(' ').append(if (ModConfig.kpmActive) getString(R.string.status_active) else getString(R.string.status_offline)).append('\n')
             append(getString(R.string.lbl_st_protection)).append(' ').append(if (ModConfig.physWalk) getString(R.string.status_enabled) else getString(R.string.status_unknown)).append('\n')
@@ -785,7 +796,9 @@ class FloatingMenuService : Service() {
             append(getString(R.string.lbl_st_enemies)).append(' ').append(ModConfig.enemyCount).append(" (").append(ModConfig.loopMs).append("ms)\n")
             append(getString(R.string.lbl_st_shield)).append(' ').append(if (ModConfig.logShieldActive) getString(R.string.status_active) else getString(R.string.status_off))
         }
-        if (!menuSkeletonLoaded) {
+        tv?.text = text
+        sysTv?.text = text
+        if (!menuSkeletonLoaded && tv != null) {
             menuSkeletonLoaded = true
             statusPanelGroup?.let {
                 TransitionManager.beginDelayedTransition(it, Fade().setDuration(220))

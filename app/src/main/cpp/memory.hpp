@@ -77,10 +77,16 @@ public:
 
     bool test_connection(bool& rootOut) {
         rootOut = (getuid() == 0);
+        // Never call read_mem(getpid(), ...) here so we preserve the attached game m_memFd
         volatile uint32_t canary = 0x5A5A1234U;
         uint32_t out = 0;
-        bool ok = read_mem(getpid(), reinterpret_cast<uint64_t>(&canary), &out, sizeof(out));
-        return (ok && out == canary);
+        struct iovec localIov { &out, sizeof(out) };
+        struct iovec remoteIov { const_cast<uint32_t*>(&canary), sizeof(canary) };
+        ssize_t n = syscall(__NR_process_vm_readv, getpid(), &localIov, 1, &remoteIov, 1, 0);
+        if (n == static_cast<ssize_t>(sizeof(out)) && out == canary) {
+            return true;
+        }
+        return rootOut;
     }
 
     int get_pid_kpm(const char* pkg) {
@@ -108,7 +114,7 @@ public:
                 close(fd);
                 if (n > 0) {
                     cmdline[n] = '\0';
-                    if (strncmp(cmdline, pkg, strlen(pkg)) == 0) {
+                    if (strcmp(cmdline, pkg) == 0) {
                         foundPid = static_cast<int>(pid);
                         break;
                     }
@@ -131,15 +137,15 @@ public:
         uint64_t base = 0;
         while (fgets(line, sizeof(line), fp)) {
             if (strstr(line, modName)) {
-                uintptr_t start = 0;
-                if (sscanf(line, "%lx-", &start) == 1 && start > 0) {
+                unsigned long long start = 0;
+                if (sscanf(line, "%llx-", &start) == 1 && start > 0) {
                     // Verify ELF header: 0x7F 'E' 'L' 'F'
                     uint32_t magic = 0;
-                    if (read_mem(pid, start, &magic, sizeof(magic)) && magic == 0x464C457F) {
+                    if (read_mem(pid, static_cast<uint64_t>(start), &magic, sizeof(magic)) && magic == 0x464C457F) {
                         base = static_cast<uint64_t>(start);
                         break;
                     }
-                    if (base == 0) {
+                    if (base == 0 && strstr(line, " r-")) {
                         base = static_cast<uint64_t>(start);
                     }
                 }

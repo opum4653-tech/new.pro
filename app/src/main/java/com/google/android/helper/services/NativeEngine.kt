@@ -10,6 +10,7 @@ import java.net.InetAddress
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.TimeUnit
 
 object NativeEngine {
     init {
@@ -109,10 +110,14 @@ object NativeEngine {
 
             val servicePath = serviceFile.absolutePath
             val shmPath = shmFile.absolutePath
-            val cmd = "chmod 755 $servicePath && killall -9 helper.services 2>/dev/null; $servicePath $shmPath >/dev/null 2>&1 &"
-            Runtime.getRuntime().exec(arrayOf("su", "-c", cmd)).waitFor()
+            val cmd = "chmod 755 $servicePath && (pkill -9 -f helper.services 2>/dev/null || killall -9 helper.services 2>/dev/null || true); $servicePath $shmPath </dev/null >/dev/null 2>&1 &"
+            val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
+            try { proc.outputStream.close() } catch (_: Exception) {}
+            try { proc.inputStream.close() } catch (_: Exception) {}
+            try { proc.errorStream.close() } catch (_: Exception) {}
+            proc.waitFor(3, TimeUnit.SECONDS)
 
-            for (i in 0 until 20) {
+            for (i in 0 until 25) {
                 if (nativeIsServiceAlive()) return true
                 Thread.sleep(100)
             }
@@ -125,9 +130,15 @@ object NativeEngine {
 
     fun ensureDaemonRunning(context: Context): Boolean = ensureServiceRunning(context)
 
-    fun start(context: Context, espView: EspOverlayView) {
-        ensureServiceRunning(context)
+    fun start(context: Context, espView: EspOverlayView): Boolean {
+        val alive = ensureServiceRunning(context)
+        if (!alive) {
+            ModConfig.suDenied = true
+            return false
+        }
+        ModConfig.suDenied = false
         start(espView)
+        return true
     }
 
     fun start(espView: EspOverlayView) {
@@ -150,7 +161,8 @@ object NativeEngine {
         watcherThread = null
         nativeShutdown()
         try {
-            Runtime.getRuntime().exec(arrayOf("su", "-c", "killall -9 helper.services 2>/dev/null"))
+            val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", "pkill -9 -f helper.services 2>/dev/null || killall -9 helper.services 2>/dev/null || true"))
+            proc.waitFor(2, TimeUnit.SECONDS)
         } catch (_: Exception) {}
         cachedPid = -1
         cachedBase = 0L
@@ -186,9 +198,15 @@ object NativeEngine {
     }
 
     fun refreshTelemetryFromActiveSlot() {
-        val bb = getActiveFrameBuffer() ?: return
-        val kpmOk = bb.get(4) != 0.toByte()
-        val physOk = bb.get(5) != 0.toByte()
+        val serviceLive = try { nativeIsServiceAlive() } catch (_: Throwable) { false }
+        val bb = getActiveFrameBuffer()
+        if (bb == null) {
+            ModConfig.kpmActive = serviceLive
+            ModConfig.physWalk = serviceLive
+            return
+        }
+        val kpmOk = (bb.get(4) != 0.toByte()) || serviceLive
+        val physOk = (bb.get(5) != 0.toByte()) || serviceLive
         val inMatch = bb.get(6) != 0.toByte()
         val diagCode = bb.get(9).toInt() and 0xFF
         val enemyCount = bb.getShort(10).toInt() and 0xFFFF
@@ -205,7 +223,7 @@ object NativeEngine {
         ModConfig.loopMs = loopMs
         ModConfig.diagStage = when (diagCode) {
             0 -> "IDLE"
-            1 -> "NO_KPM"
+            1 -> "NO_ROOT"
             2 -> "NO_PID"
             3 -> "NO_BASE"
             4 -> "NO_CHAIN"
