@@ -12,7 +12,6 @@ import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.PixelFormat
 import android.graphics.Shader
-import android.graphics.drawable.AnimationDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -56,20 +55,16 @@ class FloatingMenuService : Service() {
     private lateinit var iconParams: WindowManager.LayoutParams
     private lateinit var menuParams: WindowManager.LayoutParams
 
-    private var statusSummaryText: TextView? = null
     private var sysStatusSummaryText: TextView? = null
     private var headerTitleView: TextView? = null
     private var headerAnimator: ValueAnimator? = null
     private var resizeAnimator: ValueAnimator? = null
-    private var skeletonMenuGroup: View? = null
     private var contentFrame: ViewGroup? = null
     private var statusPanelGroup: ViewGroup? = null
     private var menuRootGroup: ViewGroup? = null
     private var sidebarRailView: View? = null
     private var btnMasterStart: Button? = null
     private var layoutStartProgress: View? = null
-    private var menuSkeletonLoaded = false
-    private val menuSkeletonAnims = mutableListOf<AnimationDrawable>()
     @Volatile private var engineStarted = false
     @Volatile private var engineStarting = false
 
@@ -121,7 +116,6 @@ class FloatingMenuService : Service() {
         headerAnimator = null
         resizeAnimator?.cancel()
         resizeAnimator = null
-        menuSkeletonAnims.forEach { it.stop() }
         if (engineStarted) {
             try { NativeEngine.stop() } catch (_: Throwable) {}
         }
@@ -270,24 +264,13 @@ class FloatingMenuService : Service() {
         val header = root.findViewById<View>(R.id.menuHeader)
         val closeBtn = root.findViewById<ImageButton>(R.id.btnCloseMenu)
         headerTitleView = root.findViewById(R.id.tvHeaderTitle)
-        statusSummaryText = root.findViewById(R.id.tvStatusSummary)
         sysStatusSummaryText = root.findViewById(R.id.tvSysStatusSummary)
-        skeletonMenuGroup = root.findViewById(R.id.skeletonMenuStatus)
         contentFrame = root.findViewById(R.id.contentFrame)
         statusPanelGroup = root.findViewById(R.id.panelStatus)
         menuRootGroup = root.findViewById(R.id.menuRoot)
         sidebarRailView = root.findViewById(R.id.sidebarRail)
         btnMasterStart = root.findViewById(R.id.btnMasterStart)
         layoutStartProgress = root.findViewById(R.id.layoutStartProgress)
-
-        listOf(R.id.skMenu1, R.id.skMenu2, R.id.skMenu3).forEach { id ->
-            (root.findViewById<View>(id).background as? AnimationDrawable)?.let {
-                it.setEnterFadeDuration(250)
-                it.setExitFadeDuration(250)
-                it.start()
-                menuSkeletonAnims.add(it)
-            }
-        }
 
         closeBtn.setOnClickListener { toggleMenu() }
 
@@ -780,11 +763,9 @@ class FloatingMenuService : Service() {
     }
 
     private fun refreshStatusText() {
-        val tv = statusSummaryText
-        val sysTv = sysStatusSummaryText
-        if (tv == null && sysTv == null) return
+        val sysTv = sysStatusSummaryText ?: return
         NativeEngine.refreshTelemetryFromActiveSlot()
-        val text = buildString {
+        sysTv.text = buildString {
             append(getString(R.string.lbl_st_brand)).append(' ').append(getString(R.string.brand_title)).append('\n')
             append(getString(R.string.lbl_st_engine)).append(' ').append(if (ModConfig.kpmActive) getString(R.string.status_active) else getString(R.string.status_offline)).append('\n')
             append(getString(R.string.lbl_st_protection)).append(' ').append(if (ModConfig.physWalk) getString(R.string.status_enabled) else getString(R.string.status_unknown)).append('\n')
@@ -795,17 +776,6 @@ class FloatingMenuService : Service() {
             append(" [").append(ModConfig.diagStage).append("]\n")
             append(getString(R.string.lbl_st_enemies)).append(' ').append(ModConfig.enemyCount).append(" (").append(ModConfig.loopMs).append("ms)\n")
             append(getString(R.string.lbl_st_shield)).append(' ').append(if (ModConfig.logShieldActive) getString(R.string.status_active) else getString(R.string.status_off))
-        }
-        tv?.text = text
-        sysTv?.text = text
-        if (!menuSkeletonLoaded && tv != null) {
-            menuSkeletonLoaded = true
-            statusPanelGroup?.let {
-                TransitionManager.beginDelayedTransition(it, Fade().setDuration(220))
-            }
-            skeletonMenuGroup?.visibility = View.GONE
-            tv.visibility = View.VISIBLE
-            menuSkeletonAnims.forEach { it.stop() }
         }
     }
 
