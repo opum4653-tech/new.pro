@@ -1,4 +1,4 @@
-package com.google.android.ext.syshelper
+package com.google.android.helper.services
 
 import android.app.Activity
 import android.content.Intent
@@ -36,6 +36,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ModConfig.load(this)
+        NativeEngine.initShm(this)
         setContentView(R.layout.activity_main)
 
         statusContainer = findViewById(R.id.mainStatusContainer)

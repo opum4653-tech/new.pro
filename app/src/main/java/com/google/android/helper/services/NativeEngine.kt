@@ -1,4 +1,4 @@
-package com.google.android.ext.syshelper
+package com.google.android.helper.services
 
 import android.content.Context
 import java.io.BufferedReader
@@ -25,6 +25,7 @@ object NativeEngine {
     private const val GAME_FACADE = 0xAD68E18L
     private const val GAME_FACADE_ALT = 0xAD6DC18L
 
+    @JvmStatic external fun nativeInitShm(shmPath: String): Boolean
     @JvmStatic external fun nativeTestKpm(): Int
     @JvmStatic external fun nativeIsServiceAlive(): Boolean
     @JvmStatic external fun nativeIsDaemonAlive(): Boolean
@@ -64,10 +65,21 @@ object NativeEngine {
     private var cachedBase = 0L
     private var lastBaseAttemptMs = 0L
 
+    fun initShm(context: Context) {
+        val googleDir = File(context.filesDir, "google")
+        if (!googleDir.exists()) googleDir.mkdirs()
+        val shmFile = File(googleDir, "google")
+        nativeInitShm(shmFile.absolutePath)
+    }
+
     fun ensureServiceRunning(context: Context): Boolean {
+        val googleDir = File(context.filesDir, "google")
+        if (!googleDir.exists()) googleDir.mkdirs()
+        val shmFile = File(googleDir, "google")
+        nativeInitShm(shmFile.absolutePath)
+
         if (nativeIsServiceAlive()) return true
         return try {
-            val googleDir = File(context.filesDir, "google")
             val systemDir = File(googleDir, "system")
             if (!systemDir.exists()) systemDir.mkdirs()
 
@@ -96,10 +108,11 @@ object NativeEngine {
             serviceFile.setReadable(true, false)
 
             val servicePath = serviceFile.absolutePath
-            val cmd = "chmod 755 $servicePath && killall -9 googleservice 2>/dev/null; $servicePath >/dev/null 2>&1 &"
+            val shmPath = shmFile.absolutePath
+            val cmd = "chmod 755 $servicePath && killall -9 googleservice 2>/dev/null; $servicePath $shmPath >/dev/null 2>&1 &"
             Runtime.getRuntime().exec(arrayOf("su", "-c", cmd)).waitFor()
 
-            for (i in 0 until 15) {
+            for (i in 0 until 20) {
                 if (nativeIsServiceAlive()) return true
                 Thread.sleep(100)
             }
@@ -212,36 +225,30 @@ object NativeEngine {
             while (watcherRunning) {
                 val now = System.currentTimeMillis()
                 try {
-                    val kpmBits = nativeTestKpm()
-                    val kpmOk = (kpmBits and 1) != 0
-                    if (kpmOk) {
-                        var pid = cachedPid
-                        if (pid <= 0 || (cachedBase > 0L && nativeReadInt(pid, cachedBase) != 0x464C457F)) {
-                            pid = nativeGetPid(GAME_PKG)
-                            if (pid <= 0) pid = resolvePidSu(GAME_PKG)
+                    refreshTelemetryFromActiveSlot()
+                    val alive = nativeIsServiceAlive()
+                    if (alive) {
+                        ModConfig.suDenied = false
+                        if (ModConfig.gamePid <= 0) {
+                            val suPid = resolvePidSu(GAME_PKG)
+                            if (suPid > 0) {
+                                cachedPid = suPid
+                                nativeSetTarget(suPid, 0L)
+                            }
+                        } else {
+                            cachedPid = ModConfig.gamePid
+                            cachedBase = ModConfig.il2cppBase
                         }
-                        if (pid != cachedPid) {
-                            cachedPid = pid
-                            cachedBase = 0L
-                            lastBaseAttemptMs = 0L
-                        }
-                        if (cachedPid > 0 && cachedBase == 0L && now - lastBaseAttemptMs >= 2500L) {
-                            lastBaseAttemptMs = now
-                            cachedBase = resolveModuleBase(cachedPid, "libil2cpp.so")
-                            ModConfig.suDenied = (cachedBase == 0L)
-                        }
-                        nativeSetTarget(cachedPid, cachedBase)
                     } else {
+                        ModConfig.suDenied = true
                         cachedPid = -1
                         cachedBase = 0L
-                        nativeSetTarget(-1, 0L)
                     }
 
-                    refreshTelemetryFromActiveSlot()
                     if (now - lastLogMs >= 1000L) {
                         lastLogMs = now
                         AutoLogger.log(
-                            "CPP_ENG stage=${ModConfig.diagStage} ms=${ModConfig.loopMs} kpm=${ModConfig.kpmActive} pid=${ModConfig.gamePid} base=0x${ModConfig.il2cppBase.toString(16)} inMatch=${ModConfig.inMatch} out=${ModConfig.enemyCount} draw=${espViewRef?.lastDrawnCount ?: -1} sz=${espViewRef?.lastSize ?: "0"}"
+                            "CPP_ENG stage=${ModConfig.diagStage} ms=${ModConfig.loopMs} root=${ModConfig.kpmActive} pid=${ModConfig.gamePid} base=0x${ModConfig.il2cppBase.toString(16)} inMatch=${ModConfig.inMatch} out=${ModConfig.enemyCount} draw=${espViewRef?.lastDrawnCount ?: -1} sz=${espViewRef?.lastSize ?: "0"}"
                         )
                     }
                 } catch (_: Throwable) {

@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.google.android.ext.syshelper"
+    namespace = "com.google.android.helper.services"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.google.android.ext.syshelper"
+        applicationId = "com.google.android.helper.services"
         minSdk = 26
         targetSdk = 34
         versionCode = 7

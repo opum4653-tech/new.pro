@@ -1,7 +1,7 @@
 #pragma once
 // ============================================================================
 // GOOGLE SYSTEM STATE (MMAP BACKED 4-SLOT LOCK-FREE RING BUFFER)
-// Shared across googleservice (root) and ninengine (app JNI)
+// Shared across googleservice (root) and nin_engine (app JNI)
 // ============================================================================
 #include <atomic>
 #include <cstddef>
@@ -16,8 +16,8 @@
 static constexpr int kMaxEnemies = 48;
 static constexpr int kNumSlots   = 4;
 
-#define GOOGLE_DIR_PATH "/data/data/com.google.android.ext.syshelper/files/google"
-#define GOOGLE_SHM_PATH "/data/data/com.google.android.ext.syshelper/files/google/google"
+#define GOOGLE_DIR_PATH "/data/data/com.google.android.helper.services/files/google"
+#define GOOGLE_SHM_PATH "/data/data/com.google.android.helper.services/files/google/google"
 
 enum DiagCode : uint8_t {
     DIAG_IDLE     = 0,
@@ -92,25 +92,29 @@ struct EngineConfig {
 };
 
 struct SharedHub {
-    SharedFrame        slots[kNumSlots];
-    std::atomic<int>   activeSlot{0};
-    float              liveVm[kNumSlots][16];
-    std::atomic<int>   activeVmSlot{0};
-    EngineConfig       cfg;
-    std::atomic<bool>  serviceAlive{false};
+    SharedFrame           slots[kNumSlots];
+    std::atomic<int>      activeSlot{0};
+    float                 liveVm[kNumSlots][16];
+    std::atomic<int>      activeVmSlot{0};
+    EngineConfig          cfg;
+    std::atomic<int>      targetPid{-1};
+    std::atomic<uint64_t> targetBase{0};
+    std::atomic<bool>     serviceAlive{false};
     std::atomic<uint64_t> lastHeartbeat{0};
 };
 
-inline SharedHub* get_hub() {
+inline SharedHub* get_hub(const char* customShmPath = nullptr) {
     static SharedHub s_fallbackHub{};
     static SharedHub* s_mappedHub = nullptr;
     if (s_mappedHub != nullptr) return s_mappedHub;
 
-    // Ensure parent google directory exists
-    mkdir(GOOGLE_DIR_PATH, 0777);
-    chmod(GOOGLE_DIR_PATH, 0777);
+    const char* shmPath = (customShmPath && customShmPath[0]) ? customShmPath : GOOGLE_SHM_PATH;
+    if (!customShmPath || !customShmPath[0]) {
+        mkdir(GOOGLE_DIR_PATH, 0777);
+        chmod(GOOGLE_DIR_PATH, 0777);
+    }
 
-    int fd = open(GOOGLE_SHM_PATH, O_RDWR | O_CREAT, 0666);
+    int fd = open(shmPath, O_RDWR | O_CREAT, 0666);
     if (fd < 0) {
         return &s_fallbackHub;
     }

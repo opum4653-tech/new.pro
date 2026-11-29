@@ -1,4 +1,4 @@
-name: Build Driver Loader APK
+name: Build Google Helper Services APK
 
 on:
   push:

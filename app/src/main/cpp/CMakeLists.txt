@@ -1,9 +1,8 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(googlesys CXX)
 
-# Shared JNI library for App
+# Shared JNI library for App (UI Observer & Shared MMAP Bridge)
 add_library(nin_engine SHARED
-    core.cpp
     jni.cpp
 )
 

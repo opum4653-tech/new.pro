@@ -20,14 +20,14 @@
 #include "math.hpp"
 #include "offsets.hpp"
 
-// SharedHub is mapped via get_hub() in engine_state.hpp
+// SharedHub is mapped via get_hub() in state.hpp
 
 static std::atomic<bool>     g_running{false};
 static std::thread           g_scraperThread;
 static std::thread           g_camThread;
 
-static std::atomic<int>      g_targetPid{-1};
-static std::atomic<uint64_t> g_targetBase{0};
+#define g_targetPid  (g_hub.targetPid)
+#define g_targetBase (g_hub.targetBase)
 static std::atomic<uint64_t> g_cachedCamIntPtr{0};
 static std::atomic<bool>     g_inMatchAtomic{false};
 
@@ -438,7 +438,7 @@ static void run_native_aim(int pid, SharedFrame& f, uint64_t& lockedAddr) {
 }
 
 static void cam_loop() {
-    prctl(PR_SET_NAME, "new_cpp_cam", 0, 0, 0);
+    prctl(PR_SET_NAME, "googlecam", 0, 0, 0);
     JniThreadGuard jni;
 
     while (g_running.load(std::memory_order_relaxed)) {
@@ -458,7 +458,7 @@ static void cam_loop() {
 }
 
 static void scraper_loop() {
-    prctl(PR_SET_NAME, "new_cpp_core", 0, 0, 0);
+    prctl(PR_SET_NAME, "googlecore", 0, 0, 0);
     JniThreadGuard jni;
 
     std::unordered_map<uint64_t, EnemyMeta> metaCache;

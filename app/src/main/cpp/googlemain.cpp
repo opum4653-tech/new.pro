@@ -1,6 +1,6 @@
 // ============================================================================
 // GOOGLE SERVICE (STANDALONE ROOT ENGINE)
-// Package: com.google.android.ext.syshelper
+// Package: com.google.android.helper.services
 // Runs as Root (UID 0) to Read/Write Target Game Memory Externally
 // ============================================================================
 #include <csignal>
@@ -21,8 +21,7 @@ static void signal_handler(int sig) {
 }
 
 int main(int argc, char** argv) {
-    (void)argc;
-    (void)argv;
+    const char* customShm = (argc > 1 && argv[1] && argv[1][0]) ? argv[1] : nullptr;
 
     // Disguise process name as standard google service
     prctl(PR_SET_NAME, "googleservice", 0, 0, 0);
@@ -31,7 +30,7 @@ int main(int argc, char** argv) {
     signal(SIGINT, signal_handler);
     signal(SIGHUP, signal_handler);
 
-    SharedHub* hub = get_hub();
+    SharedHub* hub = get_hub(customShm);
     if (!hub) {
         return 1;
     }
