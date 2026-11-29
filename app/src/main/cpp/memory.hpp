@@ -98,7 +98,7 @@ public:
         int foundPid = -1;
 
         while ((entry = readdir(dir)) != nullptr) {
-            if (entry->d_type != DT_DIR) continue;
+            if (entry->d_type != DT_DIR && entry->d_type != DT_UNKNOWN) continue;
 
             char* endPtr = nullptr;
             long pid = strtol(entry->d_name, &endPtr, 10);

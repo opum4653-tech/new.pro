@@ -78,28 +78,48 @@ object NativeEngine {
         val oldPid = try { nativeGetServicePid() } catch (_: Throwable) { 0 }
         val myPid = android.os.Process.myPid()
         if (oldPid > 0 && oldPid != myPid) {
+            var proc: Process? = null
             try {
-                val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", "kill -9 $oldPid 2>/dev/null || true"))
-                try { proc.outputStream.close() } catch (_: Exception) {}
-                try { proc.inputStream.close() } catch (_: Exception) {}
-                try { proc.errorStream.close() } catch (_: Exception) {}
-                proc.waitFor(2, TimeUnit.SECONDS)
-            } catch (_: Exception) {}
+                proc = Runtime.getRuntime().exec(arrayOf("su", "-c", "kill -9 $oldPid 2>/dev/null || true"))
+                proc.waitFor(3, TimeUnit.SECONDS)
+            } catch (_: Exception) {
+            } finally {
+                try { proc?.outputStream?.close() } catch (_: Exception) {}
+                try { proc?.inputStream?.close() } catch (_: Exception) {}
+                try { proc?.errorStream?.close() } catch (_: Exception) {}
+            }
         }
     }
 
     private fun launchBinaryAsRoot(binPath: String, shmPath: String): Boolean {
-        val cmd = "chmod 755 '$binPath' 2>/dev/null || true; '$binPath' '$shmPath' </dev/null >/dev/null 2>&1 &"
-        val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
-        try { proc.outputStream.close() } catch (_: Exception) {}
-        try { proc.inputStream.close() } catch (_: Exception) {}
-        try { proc.errorStream.close() } catch (_: Exception) {}
-        proc.waitFor(3, TimeUnit.SECONDS)
+        var proc: Process? = null
+        var exitCode = -1
+        var timedOut = false
+        try {
+            val cmd = "chmod 755 $binPath 2>/dev/null; $binPath $shmPath </dev/null >/dev/null 2>&1 &"
+            proc = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
+            val finished = proc.waitFor(10, TimeUnit.SECONDS)
+            if (finished) {
+                exitCode = proc.exitValue()
+            } else {
+                timedOut = true
+            }
+        } catch (t: Throwable) {
+            AutoLogger.log("SU_EXEC_ERR bin=$binPath err=${t.message}")
+        } finally {
+            try { proc?.outputStream?.close() } catch (_: Exception) {}
+            try { proc?.inputStream?.close() } catch (_: Exception) {}
+            try { proc?.errorStream?.close() } catch (_: Exception) {}
+        }
 
-        for (i in 0 until 20) {
-            if (nativeIsServiceAlive()) return true
+        for (i in 0 until 25) {
+            if (nativeIsServiceAlive()) {
+                AutoLogger.log("SERVICE_UP bin=$binPath pid=${nativeGetServicePid()}")
+                return true
+            }
             Thread.sleep(100)
         }
+        AutoLogger.log("SERVICE_FAIL bin=$binPath exit=$exitCode timeout=$timedOut alive=${nativeIsServiceAlive()}")
         return nativeIsServiceAlive()
     }
 
@@ -418,7 +438,6 @@ object NativeEngine {
                 val v6Rules = v6.joinToString("\n") { "ip6tables -A GOOGLE_SHIELD -d $it -j DROP 2>/dev/null" }
                 """
                 UID=$(awk '/^com\.dts\.freefiremax[[:space:]]/{print ${'$'}2; exit}' /data/system/packages.list)
-                [ -z "${'$'}UID" ] && UID=$(awk '/^com\.dts\.freefireth[[:space:]]/{print ${'$'}2; exit}' /data/system/packages.list)
                 [ -z "${'$'}UID" ] && exit 1
                 iptables -D OUTPUT -m owner --uid-owner "${'$'}UID" -j GOOGLE_SHIELD 2>/dev/null || true
                 iptables -N GOOGLE_SHIELD 2>/dev/null || true
@@ -436,11 +455,9 @@ object NativeEngine {
                 """.trimIndent()
             } else {
                 """
-                for P in com.dts.freefiremax com.dts.freefireth; do
-                    UID=$(awk -v p="${'$'}P" '${'$'}1==p{print ${'$'}2; exit}' /data/system/packages.list)
-                    [ -n "${'$'}UID" ] && iptables -D OUTPUT -m owner --uid-owner "${'$'}UID" -j GOOGLE_SHIELD 2>/dev/null || true
-                    [ -n "${'$'}UID" ] && ip6tables -D OUTPUT -m owner --uid-owner "${'$'}UID" -j GOOGLE_SHIELD 2>/dev/null || true
-                done
+                UID=$(awk '/^com\.dts\.freefiremax[[:space:]]/{print ${'$'}2; exit}' /data/system/packages.list)
+                [ -n "${'$'}UID" ] && iptables -D OUTPUT -m owner --uid-owner "${'$'}UID" -j GOOGLE_SHIELD 2>/dev/null || true
+                [ -n "${'$'}UID" ] && ip6tables -D OUTPUT -m owner --uid-owner "${'$'}UID" -j GOOGLE_SHIELD 2>/dev/null || true
                 iptables -F GOOGLE_SHIELD 2>/dev/null || true
                 iptables -X GOOGLE_SHIELD 2>/dev/null || true
                 ip6tables -F GOOGLE_SHIELD 2>/dev/null || true
@@ -448,10 +465,10 @@ object NativeEngine {
                 """.trimIndent()
             }
             val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
+            val done = proc.waitFor(5, TimeUnit.SECONDS)
             try { proc.outputStream.close() } catch (_: Exception) {}
             try { proc.inputStream.close() } catch (_: Exception) {}
             try { proc.errorStream.close() } catch (_: Exception) {}
-            val done = proc.waitFor(5, TimeUnit.SECONDS)
             done && proc.exitValue() == 0 && enable
         } catch (_: Exception) {
             false

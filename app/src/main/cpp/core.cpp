@@ -508,7 +508,6 @@ static void scraper_loop() {
         if (pid <= 0 && (t0 - lastPidScanMs >= 1000)) {
             lastPidScanMs = t0;
             pid = g_kpm.get_pid_kpm("com.dts.freefiremax");
-            if (pid <= 0) pid = g_kpm.get_pid_kpm("com.dts.freefireth");
             if (pid > 0) g_targetPid.store(pid, std::memory_order_relaxed);
         }
         if (pid > 0 && base == 0 && (t0 - lastBaseScanMs >= 1000)) {
