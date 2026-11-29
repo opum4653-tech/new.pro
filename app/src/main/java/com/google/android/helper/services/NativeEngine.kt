@@ -30,6 +30,7 @@ object NativeEngine {
     @JvmStatic external fun nativeTestKpm(): Int
     @JvmStatic external fun nativeIsServiceAlive(): Boolean
     @JvmStatic external fun nativeIsDaemonAlive(): Boolean
+    @JvmStatic external fun nativeGetServicePid(): Int
     @JvmStatic external fun nativeGetPid(pkg: String): Int
     @JvmStatic external fun nativeReadInt(pid: Int, addr: Long): Int
     @JvmStatic external fun nativeReadLong(pid: Int, addr: Long): Long
@@ -73,6 +74,35 @@ object NativeEngine {
         nativeInitShm(shmFile.absolutePath)
     }
 
+    private fun killOldServiceIfAny() {
+        val oldPid = try { nativeGetServicePid() } catch (_: Throwable) { 0 }
+        val myPid = android.os.Process.myPid()
+        if (oldPid > 0 && oldPid != myPid) {
+            try {
+                val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", "kill -9 $oldPid 2>/dev/null || true"))
+                try { proc.outputStream.close() } catch (_: Exception) {}
+                try { proc.inputStream.close() } catch (_: Exception) {}
+                try { proc.errorStream.close() } catch (_: Exception) {}
+                proc.waitFor(2, TimeUnit.SECONDS)
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun launchBinaryAsRoot(binPath: String, shmPath: String): Boolean {
+        val cmd = "chmod 755 '$binPath' 2>/dev/null || true; '$binPath' '$shmPath' </dev/null >/dev/null 2>&1 &"
+        val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
+        try { proc.outputStream.close() } catch (_: Exception) {}
+        try { proc.inputStream.close() } catch (_: Exception) {}
+        try { proc.errorStream.close() } catch (_: Exception) {}
+        proc.waitFor(3, TimeUnit.SECONDS)
+
+        for (i in 0 until 20) {
+            if (nativeIsServiceAlive()) return true
+            Thread.sleep(100)
+        }
+        return nativeIsServiceAlive()
+    }
+
     fun ensureServiceRunning(context: Context): Boolean {
         val googleDir = File(context.filesDir, "google")
         if (!googleDir.exists()) googleDir.mkdirs()
@@ -81,6 +111,8 @@ object NativeEngine {
 
         if (nativeIsServiceAlive()) return true
         return try {
+            killOldServiceIfAny()
+
             val systemDir = File(googleDir, "system")
             if (!systemDir.exists()) systemDir.mkdirs()
 
@@ -89,6 +121,7 @@ object NativeEngine {
 
             if (nativeLib.exists()) {
                 if (!serviceFile.exists() || serviceFile.length() != nativeLib.length()) {
+                    if (serviceFile.exists()) serviceFile.delete()
                     nativeLib.inputStream().use { input ->
                         serviceFile.outputStream().use { output ->
                             input.copyTo(output)
@@ -108,20 +141,15 @@ object NativeEngine {
             serviceFile.setExecutable(true, false)
             serviceFile.setReadable(true, false)
 
-            val servicePath = serviceFile.absolutePath
             val shmPath = shmFile.absolutePath
-            val cmd = "chmod 755 $servicePath && (pkill -9 -f helper.services 2>/dev/null || killall -9 helper.services 2>/dev/null || true); $servicePath $shmPath </dev/null >/dev/null 2>&1 &"
-            val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
-            try { proc.outputStream.close() } catch (_: Exception) {}
-            try { proc.inputStream.close() } catch (_: Exception) {}
-            try { proc.errorStream.close() } catch (_: Exception) {}
-            proc.waitFor(3, TimeUnit.SECONDS)
-
-            for (i in 0 until 25) {
-                if (nativeIsServiceAlive()) return true
-                Thread.sleep(100)
+            if (launchBinaryAsRoot(serviceFile.absolutePath, shmPath)) {
+                return true
             }
-            nativeIsServiceAlive()
+            // Fallback for strict SELinux ROMs blocking app_data_file exec: execute from nativeLibraryDir
+            if (nativeLib.exists() && launchBinaryAsRoot(nativeLib.absolutePath, shmPath)) {
+                return true
+            }
+            false
         } catch (t: Throwable) {
             AutoLogger.log("SERVICE_START_ERR: ${t.message}")
             false
@@ -160,10 +188,7 @@ object NativeEngine {
         watcherThread?.interrupt()
         watcherThread = null
         nativeShutdown()
-        try {
-            val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", "pkill -9 -f helper.services 2>/dev/null || killall -9 helper.services 2>/dev/null || true"))
-            proc.waitFor(2, TimeUnit.SECONDS)
-        } catch (_: Exception) {}
+        killOldServiceIfAny()
         cachedPid = -1
         cachedBase = 0L
     }

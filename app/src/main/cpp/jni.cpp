@@ -137,6 +137,12 @@ Java_com_google_android_helper_services_NativeEngine_nativeIsDaemonAlive(JNIEnv*
 }
 
 JNIEXPORT jint JNICALL
+Java_com_google_android_helper_services_NativeEngine_nativeGetServicePid(JNIEnv* env, jclass clazz) {
+    (void)env; (void)clazz;
+    return static_cast<jint>(g_hub.servicePid.load(std::memory_order_acquire));
+}
+
+JNIEXPORT jint JNICALL
 Java_com_google_android_helper_services_NativeEngine_nativeGetPid(
         JNIEnv* env, jclass clazz, jstring pkg) {
     (void)clazz;

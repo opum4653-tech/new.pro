@@ -99,6 +99,7 @@ struct SharedHub {
     EngineConfig          cfg;
     std::atomic<int>      targetPid{-1};
     std::atomic<uint64_t> targetBase{0};
+    std::atomic<int>      servicePid{0};
     std::atomic<bool>     serviceAlive{false};
     std::atomic<uint64_t> lastHeartbeat{0};
 };

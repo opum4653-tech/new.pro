@@ -53,6 +53,7 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    hub->servicePid.store(static_cast<int>(getpid()), std::memory_order_release);
     hub->lastHeartbeat.store(steady_ms(), std::memory_order_release);
     hub->serviceAlive.store(true, std::memory_order_release);
 
@@ -65,6 +66,7 @@ int main(int argc, char** argv) {
     }
 
     hub->serviceAlive.store(false, std::memory_order_release);
+    hub->servicePid.store(0, std::memory_order_release);
     hub->lastHeartbeat.store(0, std::memory_order_release);
     engine_stop();
     return 0;
