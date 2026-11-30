@@ -79,17 +79,30 @@ object NativeEngine {
         nativeInitShm(shmFile.absolutePath)
     }
 
-    private val suCandidates = arrayOf("su", "/system/bin/su", "/system/xbin/su", "/sbin/su", "/vendor/bin/su")
+    private val suCandidates = arrayOf(
+        "su",
+        "/system/bin/su",
+        "/system/xbin/su",
+        "/sbin/su",
+        "/debug_ramdisk/su",
+        "/vendor/bin/su",
+        "/su/bin/su",
+        "/data/adb/ksu/bin/su",
+        "/data/adb/ap/bin/su"
+    )
 
     private fun execSu(cmd: String, timeoutSec: Long): Int {
         var lastErr: Throwable? = null
+        var lastExit = -1
         for (suBin in suCandidates) {
             if (suBin.startsWith("/") && !File(suBin).exists()) continue
             var proc: Process? = null
             try {
                 proc = ProcessBuilder(suBin, "-c", cmd).start()
                 val finished = proc.waitFor(timeoutSec, TimeUnit.SECONDS)
-                return if (finished) proc.exitValue() else -2
+                val code = if (finished) proc.exitValue() else -2
+                if (code == 0) return 0
+                lastExit = code
             } catch (t: Throwable) {
                 lastErr = t
             } finally {
@@ -98,8 +111,16 @@ object NativeEngine {
                 try { proc?.errorStream?.close() } catch (_: Exception) {}
             }
         }
-        if (lastErr != null) throw lastErr
-        return -1
+        if (lastExit == -1 && lastErr != null) throw lastErr
+        return lastExit
+    }
+
+    fun requestRootAccess(): Boolean {
+        return try {
+            execSu("id", 10) == 0
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     private fun killOldServiceIfAny() {

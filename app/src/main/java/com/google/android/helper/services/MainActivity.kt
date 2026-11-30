@@ -183,10 +183,7 @@ class MainActivity : Activity() {
         }
 
         Thread {
-            try {
-                Runtime.getRuntime().exec(arrayOf("su", "-c", "id")).waitFor()
-            } catch (_: Exception) {
-            }
+            NativeEngine.requestRootAccess()
         }.start()
 
         val svc = Intent(this, FloatingMenuService::class.java)
