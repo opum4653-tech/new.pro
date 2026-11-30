@@ -20,6 +20,7 @@
 #include "memory.hpp"
 #include "math.hpp"
 #include "offsets.hpp"
+#include "touchaim.hpp"
 
 // SharedHub is mapped via get_hub() in state.hpp
 
@@ -38,6 +39,7 @@ static jobject               g_espGlobalRef = nullptr;
 static jmethodID             g_postInvalidateMid = nullptr;
 
 static thread_local KpmClient g_kpm;
+static VirtualTouchAim       g_touchAim;
 
 static inline uint64_t now_ms() {
     return static_cast<uint64_t>(
@@ -357,8 +359,10 @@ static bool resolve_view_matrix(int pid, uint64_t bg, uint64_t lp, float outM[16
 }
 
 static void run_native_aim(int pid, SharedFrame& f, uint64_t& lockedAddr) {
+    (void)pid;
     if (!g_hub.cfg.aimEnabled.load(std::memory_order_relaxed) || !f.inMatch || f.enemyCount == 0) {
         lockedAddr = 0;
+        g_touchAim.release();
         return;
     }
 
@@ -369,12 +373,19 @@ static void run_native_aim(int pid, SharedFrame& f, uint64_t& lockedAddr) {
                   (trig >= 3 && (f.localFiring || f.localSighted));
     if (!active) {
         lockedAddr = 0;
+        g_touchAim.release();
         return;
     }
 
     int sw = g_hub.cfg.screenW.load(std::memory_order_relaxed);
     int sh = g_hub.cfg.screenH.load(std::memory_order_relaxed);
-    if (sw <= 0 || sh <= 0) return;
+    if (sw <= 0 || sh <= 0) {
+        g_touchAim.release();
+        return;
+    }
+    if (!g_touchAim.init(sw, sh)) {
+        return;
+    }
 
     float cx = sw * 0.5f, cy = sh * 0.5f;
     float maxFov = g_hub.cfg.aimFov.load(std::memory_order_relaxed);
@@ -421,6 +432,7 @@ static void run_native_aim(int pid, SharedFrame& f, uint64_t& lockedAddr) {
 
     if (!chosen) {
         lockedAddr = 0;
+        g_touchAim.release();
         return;
     }
     lockedAddr = chosen->addr;
@@ -431,11 +443,24 @@ static void run_native_aim(int pid, SharedFrame& f, uint64_t& lockedAddr) {
     float ty = chosen->toeY + (chosen->headY - chosen->toeY) * frac;
     float tz = chosen->toeZ + (chosen->headZ - chosen->toeZ) * frac;
 
-    float targetQ[4], nextQ[4];
-    if (!look_rotation(tx - f.camPos[0], ty - f.camPos[1], tz - f.camPos[2], targetQ)) return;
-    float smooth = g_hub.cfg.aimSmooth.load(std::memory_order_relaxed);
-    if (!slerp_clamped(f.curRot, targetQ, smooth, 0.35f, nextQ)) return;
-    g_kpm.write_mem(pid, f.localPlayer + Offsets::Player::Rotation, nextQ, sizeof(nextQ));
+    float sx = 0.0f, sy = 0.0f;
+    if (!world_to_screen(f.viewMatrix, tx, ty, tz, sw, sh, sx, sy)) {
+        g_touchAim.release();
+        return;
+    }
+
+    float dx = sx - cx;
+    float dy = sy - cy;
+    float distPx = std::sqrt(dx * dx + dy * dy);
+    if (distPx < 2.5f) {
+        return; // Inside deadzone: hold steady on target head
+    }
+
+    float smooth = std::clamp(g_hub.cfg.aimSmooth.load(std::memory_order_relaxed), 0.05f, 1.0f);
+    float gain = 0.12f + smooth * 0.45f;
+    float stepX = std::clamp(dx * gain, -28.0f, 28.0f);
+    float stepY = std::clamp(dy * gain, -28.0f, 28.0f);
+    g_touchAim.move_delta(stepX, stepY);
 }
 
 static void cam_loop() {
@@ -784,6 +809,7 @@ void engine_stop() {
     if (!g_running.exchange(false)) return;
     if (g_scraperThread.joinable()) g_scraperThread.join();
     if (g_camThread.joinable()) g_camThread.join();
+    g_touchAim.destroy();
     std::lock_guard<std::mutex> lk(g_cbMutex);
     if (g_espGlobalRef && g_jvm) {
         JNIEnv* env = nullptr;
