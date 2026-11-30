@@ -4,6 +4,7 @@
 // Controls screen center smoothly onto target head without writing game memory
 // ============================================================================
 #include <cmath>
+#include <cstdio>
 #include <cstdint>
 #include <cstring>
 #include <fcntl.h>
@@ -28,7 +29,8 @@ private:
         ev.type = type;
         ev.code = code;
         ev.value = value;
-        write(m_fd, &ev, sizeof(ev));
+        ssize_t n = write(m_fd, &ev, sizeof(ev));
+        (void)n;
     }
 
     void setup_abs(uint16_t code, int32_t minVal, int32_t maxVal) {
@@ -71,7 +73,7 @@ public:
         ioctl(m_fd, UI_SET_ABSBIT, ABS_MT_POSITION_X);
         ioctl(m_fd, UI_SET_ABSBIT, ABS_MT_POSITION_Y);
 
-        setup_abs(ABS_MT_SLOT, 0, 9);
+        setup_abs(ABS_MT_SLOT, 0, 1);
         setup_abs(ABS_MT_TRACKING_ID, 0, 65535);
         setup_abs(ABS_MT_POSITION_X, 0, w - 1);
         setup_abs(ABS_MT_POSITION_Y, 0, h - 1);
@@ -88,13 +90,14 @@ public:
             return false;
         }
 
+        usleep(100000); // Allow Android EventHub to register virtual touch node
         reset_anchor();
         return true;
     }
 
     void release() {
         if (m_fd < 0 || !m_touchDown) return;
-        emit(EV_ABS, ABS_MT_SLOT, 9);
+        emit(EV_ABS, ABS_MT_SLOT, 0);
         emit(EV_ABS, ABS_MT_TRACKING_ID, -1);
         emit(EV_KEY, BTN_TOUCH, 0);
         emit(EV_SYN, SYN_REPORT, 0);
@@ -115,7 +118,7 @@ public:
             reset_anchor();
             m_trackId = (m_trackId + 1) & 0x7FFF;
             if (m_trackId < 10) m_trackId = 10;
-            emit(EV_ABS, ABS_MT_SLOT, 9);
+            emit(EV_ABS, ABS_MT_SLOT, 0);
             emit(EV_ABS, ABS_MT_TRACKING_ID, m_trackId);
             emit(EV_ABS, ABS_MT_POSITION_X, static_cast<int32_t>(m_curX));
             emit(EV_ABS, ABS_MT_POSITION_Y, static_cast<int32_t>(m_curY));
@@ -126,7 +129,7 @@ public:
 
         m_curX += dx;
         m_curY += dy;
-        emit(EV_ABS, ABS_MT_SLOT, 9);
+        emit(EV_ABS, ABS_MT_SLOT, 0);
         emit(EV_ABS, ABS_MT_POSITION_X, static_cast<int32_t>(m_curX));
         emit(EV_ABS, ABS_MT_POSITION_Y, static_cast<int32_t>(m_curY));
         emit(EV_SYN, SYN_REPORT, 0);
@@ -135,6 +138,7 @@ public:
     void destroy() {
         if (m_fd >= 0) {
             release();
+            usleep(5000);
             ioctl(m_fd, UI_DEV_DESTROY);
             close(m_fd);
             m_fd = -1;
