@@ -1,5 +1,7 @@
 package com.google.android.helper.services
 
+import com.google.android.helper.services.config.ModConfig
+
 import android.Manifest
 import android.app.Activity
 import android.content.Intent

@@ -1,4 +1,4 @@
-package com.google.android.helper.services
+package com.google.android.helper.services.config
 
 import java.io.File
 import java.io.FileOutputStream

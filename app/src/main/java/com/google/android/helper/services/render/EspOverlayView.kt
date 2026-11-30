@@ -1,4 +1,8 @@
-package com.google.android.helper.services
+package com.google.android.helper.services.render
+
+import com.google.android.helper.services.NativeEngine
+import com.google.android.helper.services.R
+import com.google.android.helper.services.config.ModConfig
 
 import android.content.Context
 import android.graphics.Canvas
