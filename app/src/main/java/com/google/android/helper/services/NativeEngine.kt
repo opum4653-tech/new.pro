@@ -79,42 +79,47 @@ object NativeEngine {
         nativeInitShm(shmFile.absolutePath)
     }
 
-    private fun killOldServiceIfAny() {
-        val oldPid = try { nativeGetServicePid() } catch (_: Throwable) { 0 }
-        val myPid = android.os.Process.myPid()
-        if (oldPid > 0 && oldPid != myPid) {
+    private val suCandidates = arrayOf("su", "/system/bin/su", "/system/xbin/su", "/sbin/su", "/vendor/bin/su")
+
+    private fun execSu(cmd: String, timeoutSec: Long): Int {
+        var lastErr: Throwable? = null
+        for (suBin in suCandidates) {
+            if (suBin.startsWith("/") && !File(suBin).exists()) continue
             var proc: Process? = null
             try {
-                proc = Runtime.getRuntime().exec(arrayOf("su", "-c", "kill -9 $oldPid 2>/dev/null || true"))
-                proc.waitFor(3, TimeUnit.SECONDS)
-            } catch (_: Exception) {
+                proc = ProcessBuilder(suBin, "-c", cmd).start()
+                val finished = proc.waitFor(timeoutSec, TimeUnit.SECONDS)
+                return if (finished) proc.exitValue() else -2
+            } catch (t: Throwable) {
+                lastErr = t
             } finally {
                 try { proc?.outputStream?.close() } catch (_: Exception) {}
                 try { proc?.inputStream?.close() } catch (_: Exception) {}
                 try { proc?.errorStream?.close() } catch (_: Exception) {}
             }
         }
+        if (lastErr != null) throw lastErr
+        return -1
+    }
+
+    private fun killOldServiceIfAny() {
+        val oldPid = try { nativeGetServicePid() } catch (_: Throwable) { 0 }
+        val myPid = android.os.Process.myPid()
+        if (oldPid > 0 && oldPid != myPid) {
+            try {
+                execSu("kill -9 $oldPid 2>/dev/null || true", 3)
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     private fun launchBinaryAsRoot(binPath: String, shmPath: String): Boolean {
-        var proc: Process? = null
         var exitCode = -1
-        var timedOut = false
         try {
             val cmd = "chmod 755 $binPath 2>/dev/null; $binPath $shmPath </dev/null >/dev/null 2>&1 &"
-            proc = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
-            val finished = proc.waitFor(10, TimeUnit.SECONDS)
-            if (finished) {
-                exitCode = proc.exitValue()
-            } else {
-                timedOut = true
-            }
+            exitCode = execSu(cmd, 10)
         } catch (t: Throwable) {
             AutoLogger.log("SU_EXEC_ERR bin=$binPath err=${t.message}")
-        } finally {
-            try { proc?.outputStream?.close() } catch (_: Exception) {}
-            try { proc?.inputStream?.close() } catch (_: Exception) {}
-            try { proc?.errorStream?.close() } catch (_: Exception) {}
         }
 
         for (i in 0 until 25) {
@@ -124,7 +129,7 @@ object NativeEngine {
             }
             Thread.sleep(100)
         }
-        AutoLogger.log("SERVICE_FAIL bin=$binPath exit=$exitCode timeout=$timedOut alive=${nativeIsServiceAlive()}")
+        AutoLogger.log("SERVICE_FAIL bin=$binPath exit=$exitCode alive=${nativeIsServiceAlive()}")
         return nativeIsServiceAlive()
     }
 
@@ -470,13 +475,8 @@ object NativeEngine {
                 ip6tables -X GOOGLE_SHIELD 2>/dev/null || true
                 """.trimIndent()
             }
-            val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
-            val done = proc.waitFor(5, TimeUnit.SECONDS)
-            try { proc.outputStream.close() } catch (_: Exception) {}
-            try { proc.inputStream.close() } catch (_: Exception) {}
-            try { proc.errorStream.close() } catch (_: Exception) {}
-            done && proc.exitValue() == 0 && enable
-        } catch (_: Exception) {
+            execSu(cmd, 5) == 0 && enable
+        } catch (_: Throwable) {
             false
         }
     }

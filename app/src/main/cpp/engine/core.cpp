@@ -509,6 +509,7 @@ static void scraper_loop() {
     uint64_t lastPidScanMs = 0;
     uint64_t lastBaseScanMs = 0;
     uint64_t lastPidAliveMs = 0;
+    uint64_t lastBaseVerifyMs = 0;
     uint64_t lockedAimAddr = 0;
     uint32_t seqCounter = 0;
 
@@ -634,6 +635,13 @@ static void scraper_loop() {
         work.bestDict = cachedChain.dict;
 
         if (!is_valid_ptr(cachedChain.bg) || !is_valid_ptr(cachedChain.match)) {
+            if (t0 - lastBaseVerifyMs >= 5000) {
+                lastBaseVerifyMs = t0;
+                uint64_t freshBase = g_kpm.get_module_base(pid, "libil2cpp.so");
+                if (freshBase > 0 && freshBase != base) {
+                    g_targetBase.store(freshBase, std::memory_order_relaxed);
+                }
+            }
             cachedChain = {};
             g_cachedCamIntPtr.store(0, std::memory_order_relaxed);
             g_inMatchAtomic.store(false, std::memory_order_relaxed);
