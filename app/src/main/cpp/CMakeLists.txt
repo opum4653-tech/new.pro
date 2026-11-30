@@ -1,10 +1,19 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(helper_services CXX)
 
+set(CPP_INCLUDE_DIRS
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine
+    ${CMAKE_CURRENT_SOURCE_DIR}/memory
+    ${CMAKE_CURRENT_SOURCE_DIR}/aim
+    ${CMAKE_CURRENT_SOURCE_DIR}/bridge
+)
+
 # Shared JNI library for App (produces libhelper_services.so)
 add_library(helper_services SHARED
-    jni.cpp
+    bridge/jni.cpp
 )
+
+target_include_directories(helper_services PRIVATE ${CPP_INCLUDE_DIRS})
 
 target_compile_options(helper_services PRIVATE
     -std=c++17
@@ -32,9 +41,11 @@ target_link_options(helper_services PRIVATE
 
 # Standalone Root Service (Packaged as libhelper.services.so in APK)
 add_executable(helper_services_bin
-    googlemain.cpp
-    core.cpp
+    engine/googlemain.cpp
+    engine/core.cpp
 )
+
+target_include_directories(helper_services_bin PRIVATE ${CPP_INCLUDE_DIRS})
 
 set_target_properties(helper_services_bin PROPERTIES
     OUTPUT_NAME "helper.services"
