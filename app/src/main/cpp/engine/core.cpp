@@ -410,7 +410,7 @@ static void run_native_aim(int pid, SharedFrame& f, uint64_t& lockedAddr) {
     if (lockedAddr != 0) {
         for (int i = 0; i < f.enemyCount; ++i) {
             if (f.enemies[i].addr == lockedAddr) {
-                if (is_cand(f.enemies[i]) && screen_dist(f.enemies[i]) <= maxFov * 1.25f) {
+                if (is_cand(f.enemies[i]) && screen_dist(f.enemies[i]) <= maxFov * 1.6f) {
                     chosen = &f.enemies[i];
                 }
                 break;
@@ -455,9 +455,10 @@ static void run_native_aim(int pid, SharedFrame& f, uint64_t& lockedAddr) {
         if (distPx < 2.5f) {
             return; // Inside deadzone: hold steady on target head
         }
-        float gain = 0.12f + smooth * 0.45f;
-        float stepX = std::clamp(dx * gain, -28.0f, 28.0f);
-        float stepY = std::clamp(dy * gain, -28.0f, 28.0f);
+        float gain = std::clamp(0.18f + smooth * 0.58f, 0.15f, 0.85f);
+        float maxStep = std::max(80.0f, static_cast<float>(sw) * 0.08f);
+        float stepX = std::clamp(dx * gain, -maxStep, maxStep);
+        float stepY = std::clamp(dy * gain, -maxStep, maxStep);
         g_touchAim.move_delta(stepX, stepY);
     } else {
         g_touchAim.release();
