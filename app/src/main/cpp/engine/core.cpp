@@ -444,6 +444,10 @@ static void run_native_aim(int pid, SharedFrame& f, uint64_t& lockedAddr) {
 
     float smooth = std::clamp(g_hub.cfg.aimSmooth.load(std::memory_order_relaxed), 0.05f, 1.0f);
     if (g_hub.cfg.aimSafeMode.load(std::memory_order_relaxed)) {
+        static uint64_t lastTouchMs = 0;
+        uint64_t tNow = now_ms();
+        if (tNow - lastTouchMs < 10) return;
+
         float sx = 0.0f, sy = 0.0f;
         if (!world_to_screen(f.viewMatrix, tx, ty, tz, sw, sh, sx, sy)) {
             g_touchAim.release();
@@ -460,6 +464,7 @@ static void run_native_aim(int pid, SharedFrame& f, uint64_t& lockedAddr) {
         float stepX = std::clamp(dx * gain, -maxStep, maxStep);
         float stepY = std::clamp(dy * gain, -maxStep, maxStep);
         g_touchAim.move_delta(stepX, stepY);
+        lastTouchMs = tNow;
     } else {
         g_touchAim.release();
         float targetQ[4], nextQ[4];
@@ -508,6 +513,7 @@ static void scraper_loop() {
     uint32_t seqCounter = 0;
 
     auto publish = [&](SharedFrame& frame, uint8_t diag) {
+        if (diag != DIAG_OK) g_touchAim.release();
         frame.seq = ++seqCounter;
         frame.diagCode = diag;
         int nextSlot = (g_hub.activeSlot.load(std::memory_order_relaxed) + 1) % kNumSlots;
@@ -558,6 +564,7 @@ static void scraper_loop() {
         }
 
         if (!anyFeature) {
+            g_touchAim.release();
             if (t0 - lastIdleMs >= 500) {
                 lastIdleMs = t0;
                 std::memset(&work, 0, offsetof(SharedFrame, enemies));

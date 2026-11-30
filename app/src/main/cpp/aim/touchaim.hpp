@@ -84,9 +84,34 @@ public:
         usetup.id.product = 0x4EE0;
         std::snprintf(usetup.name, UINPUT_MAX_NAME_SIZE, "google_touch");
 
-        if (ioctl(m_fd, UI_DEV_SETUP, &usetup) < 0 || ioctl(m_fd, UI_DEV_CREATE) < 0) {
+        if (ioctl(m_fd, UI_DEV_SETUP, &usetup) < 0) {
+            // Fallback for older kernels (< 4.5) lacking UI_DEV_SETUP
+            struct uinput_user_dev uidev{};
+            std::snprintf(uidev.name, UINPUT_MAX_NAME_SIZE, "google_touch");
+            uidev.id.bustype = BUS_VIRTUAL;
+            uidev.id.vendor  = 0x18D1;
+            uidev.id.product = 0x4EE0;
+            uidev.absmin[ABS_MT_SLOT]        = 0;
+            uidev.absmax[ABS_MT_SLOT]        = 1;
+            uidev.absmin[ABS_MT_TRACKING_ID] = 0;
+            uidev.absmax[ABS_MT_TRACKING_ID] = 65535;
+            uidev.absmin[ABS_MT_POSITION_X]  = 0;
+            uidev.absmax[ABS_MT_POSITION_X]  = w - 1;
+            uidev.absmin[ABS_MT_POSITION_Y]  = 0;
+            uidev.absmax[ABS_MT_POSITION_Y]  = h - 1;
+            if (write(m_fd, &uidev, sizeof(uidev)) != static_cast<ssize_t>(sizeof(uidev))) {
+                close(m_fd);
+                m_fd = -1;
+                m_w = 0;
+                m_h = 0;
+                return false;
+            }
+        }
+        if (ioctl(m_fd, UI_DEV_CREATE) < 0) {
             close(m_fd);
             m_fd = -1;
+            m_w = 0;
+            m_h = 0;
             return false;
         }
 
