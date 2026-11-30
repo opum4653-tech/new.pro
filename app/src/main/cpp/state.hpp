@@ -79,6 +79,7 @@ struct EngineConfig {
     std::atomic<bool>  needName{false};
 
     std::atomic<bool>  aimEnabled{false};
+    std::atomic<bool>  aimSafeMode{true};
     std::atomic<float> aimFov{140.0f};
     std::atomic<float> aimSmooth{0.35f};
     std::atomic<int>   aimTrigger{1};

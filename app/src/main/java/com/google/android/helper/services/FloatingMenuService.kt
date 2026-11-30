@@ -562,6 +562,7 @@ class FloatingMenuService : Service() {
 
         // AIM tab
         bindSwitch(root, R.id.swAimEnable, ModConfig.aimEnabled) { ModConfig.aimEnabled = it; NativeEngine.syncConfig() }
+        bindSwitch(root, R.id.swAimSafeMode, ModConfig.aimSafeMode) { ModConfig.aimSafeMode = it; NativeEngine.syncConfig() }
         bindSwitch(root, R.id.swAimShowFov, ModConfig.aimShowFov) { ModConfig.aimShowFov = it }
         bindSeekBar(root, R.id.sbAimFov, R.id.tvAimFov, getString(R.string.lbl_aim_fov), "", 40, 360, ModConfig.aimFov.toInt()) {
             ModConfig.aimFov = it.toFloat(); NativeEngine.syncConfig()

@@ -253,7 +253,7 @@ JNIEXPORT void JNICALL
 Java_com_google_android_helper_services_NativeEngine_nativeSetConfig(
         JNIEnv* env, jclass clazz,
         jboolean espActive, jboolean needHp, jboolean needKnocked, jboolean needName,
-        jboolean aimEnabled, jfloat aimFov, jfloat aimSmooth,
+        jboolean aimEnabled, jboolean aimSafeMode, jfloat aimFov, jfloat aimSmooth,
         jint aimTrigger, jint aimBone, jboolean aimIgnoreKnocked, jboolean aimIgnoreBots,
         jfloat aimMaxDist) {
     (void)env; (void)clazz;
@@ -262,6 +262,7 @@ Java_com_google_android_helper_services_NativeEngine_nativeSetConfig(
     g_hub.cfg.needKnocked.store(needKnocked == JNI_TRUE, std::memory_order_relaxed);
     g_hub.cfg.needName.store(needName == JNI_TRUE, std::memory_order_relaxed);
     g_hub.cfg.aimEnabled.store(aimEnabled == JNI_TRUE, std::memory_order_relaxed);
+    g_hub.cfg.aimSafeMode.store(aimSafeMode == JNI_TRUE, std::memory_order_relaxed);
     g_hub.cfg.aimFov.store(aimFov, std::memory_order_relaxed);
     g_hub.cfg.aimSmooth.store(aimSmooth, std::memory_order_relaxed);
     g_hub.cfg.aimTrigger.store(aimTrigger, std::memory_order_relaxed);

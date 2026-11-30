@@ -128,8 +128,8 @@ struct EnemyMeta {
     uint64_t    hpDatas     = 0;
     uint64_t    hpElem0     = 0;
     uint64_t    hpElem1     = 0;
-    int32_t     lastHp      = 200;
-    int32_t     lastMaxHp   = 200;
+    int32_t     lastHp      = 0;
+    int32_t     lastMaxHp   = 0;
     bool        lastHpValid = false;
     bool        lastVisible = true;
     bool        lastKnocked = false;
@@ -359,7 +359,6 @@ static bool resolve_view_matrix(int pid, uint64_t bg, uint64_t lp, float outM[16
 }
 
 static void run_native_aim(int pid, SharedFrame& f, uint64_t& lockedAddr) {
-    (void)pid;
     if (!g_hub.cfg.aimEnabled.load(std::memory_order_relaxed) || !f.inMatch || f.enemyCount == 0) {
         lockedAddr = 0;
         g_touchAim.release();
@@ -394,7 +393,7 @@ static void run_native_aim(int pid, SharedFrame& f, uint64_t& lockedAddr) {
     bool ignoreBot = g_hub.cfg.aimIgnoreBots.load(std::memory_order_relaxed);
 
     auto is_cand = [&](const EnemyEntry& e) -> bool {
-        if (e.distance > maxDist || e.hp <= 0) return false;
+        if (e.distance > maxDist || (e.hpValid && e.hp <= 0)) return false;
         if (ignoreKnk && e.isKnocked) return false;
         if (ignoreBot && e.isBot) return false;
         return true;
@@ -443,24 +442,30 @@ static void run_native_aim(int pid, SharedFrame& f, uint64_t& lockedAddr) {
     float ty = chosen->toeY + (chosen->headY - chosen->toeY) * frac;
     float tz = chosen->toeZ + (chosen->headZ - chosen->toeZ) * frac;
 
-    float sx = 0.0f, sy = 0.0f;
-    if (!world_to_screen(f.viewMatrix, tx, ty, tz, sw, sh, sx, sy)) {
-        g_touchAim.release();
-        return;
-    }
-
-    float dx = sx - cx;
-    float dy = sy - cy;
-    float distPx = std::sqrt(dx * dx + dy * dy);
-    if (distPx < 2.5f) {
-        return; // Inside deadzone: hold steady on target head
-    }
-
     float smooth = std::clamp(g_hub.cfg.aimSmooth.load(std::memory_order_relaxed), 0.05f, 1.0f);
-    float gain = 0.12f + smooth * 0.45f;
-    float stepX = std::clamp(dx * gain, -28.0f, 28.0f);
-    float stepY = std::clamp(dy * gain, -28.0f, 28.0f);
-    g_touchAim.move_delta(stepX, stepY);
+    if (g_hub.cfg.aimSafeMode.load(std::memory_order_relaxed)) {
+        float sx = 0.0f, sy = 0.0f;
+        if (!world_to_screen(f.viewMatrix, tx, ty, tz, sw, sh, sx, sy)) {
+            g_touchAim.release();
+            return;
+        }
+        float dx = sx - cx;
+        float dy = sy - cy;
+        float distPx = std::sqrt(dx * dx + dy * dy);
+        if (distPx < 2.5f) {
+            return; // Inside deadzone: hold steady on target head
+        }
+        float gain = 0.12f + smooth * 0.45f;
+        float stepX = std::clamp(dx * gain, -28.0f, 28.0f);
+        float stepY = std::clamp(dy * gain, -28.0f, 28.0f);
+        g_touchAim.move_delta(stepX, stepY);
+    } else {
+        g_touchAim.release();
+        float targetQ[4], nextQ[4];
+        if (!look_rotation(tx - f.camPos[0], ty - f.camPos[1], tz - f.camPos[2], targetQ)) return;
+        if (!slerp_clamped(f.curRot, targetQ, smooth, 0.35f, nextQ)) return;
+        g_kpm.write_mem(pid, f.localPlayer + Offsets::Player::Rotation, nextQ, sizeof(nextQ));
+    }
 }
 
 static void cam_loop() {
@@ -770,8 +775,8 @@ static void scraper_loop() {
                 rec.headX = headPos.x; rec.headY = headPos.y; rec.headZ = headPos.z;
                 rec.toeX  = toePos.x;  rec.toeY  = toePos.y;  rec.toeZ  = toePos.z;
                 rec.distance  = dist;
-                rec.hp        = meta.lastHpValid ? meta.lastHp : 200;
-                rec.maxHp     = meta.lastHpValid ? meta.lastMaxHp : 200;
+                rec.hp        = meta.lastHpValid ? meta.lastHp : 0;
+                rec.maxHp     = meta.lastHpValid ? meta.lastMaxHp : 0;
                 rec.isBot     = span.at<uint8_t>(Offsets::Player::IsBot) ? 1 : 0;
                 rec.isKnocked = meta.lastKnocked ? 1 : 0;
                 rec.isVisible = meta.lastVisible ? 1 : 0;

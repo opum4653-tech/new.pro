@@ -43,6 +43,7 @@
 
     <!-- AIM Controls -->
     <string name="lbl_aim_enable">Enable AimBot</string>
+    <string name="lbl_aim_safe" translatable="false">AimBot Safe (Touch)</string>
     <string name="lbl_aim_show_fov">Show Aim FOV</string>
     <string name="lbl_aim_fov">Aim FOV (px)</string>
     <string name="lbl_aim_smooth">Aim Smooth (%)</string>

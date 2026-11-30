@@ -26,6 +26,7 @@ object ModConfig {
 
     // AimBot & AimFOV (all OFF by default on fresh install)
     @Volatile var aimEnabled       = false
+    @Volatile var aimSafeMode      = true
     @Volatile var aimShowFov       = false
     @Volatile var aimFov           = 140f
     @Volatile var aimSmooth        = 0.35f
@@ -67,6 +68,7 @@ object ModConfig {
             espMaxDist       = sp.getFloat("espMaxDist", 300f)
 
             aimEnabled       = sp.getBoolean("aimEnabled", false)
+            aimSafeMode      = sp.getBoolean("aimSafeMode", true)
             aimShowFov       = sp.getBoolean("aimShowFov", false)
             aimFov           = sp.getFloat("aimFov", 140f)
             aimSmooth        = sp.getFloat("aimSmooth", 0.35f)
@@ -95,6 +97,7 @@ object ModConfig {
             .putBoolean("espHideBots", espHideBots)
             .putFloat("espMaxDist", espMaxDist)
             .putBoolean("aimEnabled", aimEnabled)
+            .putBoolean("aimSafeMode", aimSafeMode)
             .putBoolean("aimShowFov", aimShowFov)
             .putFloat("aimFov", aimFov)
             .putFloat("aimSmooth", aimSmooth)
