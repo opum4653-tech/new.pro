@@ -65,12 +65,14 @@ struct SharedFrame {
     float      camPos[3];
     float      curRot[4];
     uint32_t   loopMs;
+    uint64_t   diagDc;
+    uint64_t   diagSf;
     EnemyEntry enemies[kMaxEnemies];
 };
 #pragma pack(pop)
 
 static_assert(sizeof(EnemyEntry) == 80, "EnemyEntry must be 80 bytes");
-static_assert(offsetof(SharedFrame, enemies) == 152, "SharedFrame header must be 152 bytes");
+static_assert(offsetof(SharedFrame, enemies) == 168, "SharedFrame header must be 168 bytes");
 
 struct EngineConfig {
     std::atomic<bool>  espActive{false};

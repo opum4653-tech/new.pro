@@ -87,19 +87,28 @@ struct PlayerSpan {
     static constexpr uintptr_t kEnd   = 0x860;
     static constexpr size_t    kSize  = kEnd - kStart;
 
-    uint8_t buf[kSize]{};
-    bool    ok = false;
+    uint8_t  buf[kSize]{};
+    bool     ok   = false;
+    int      pid  = 0;
+    uint64_t addr = 0;
 
-    bool load(KpmClient& kpm, int pid, uint64_t playerAddr) {
-        ok = kpm.read_mem(pid, playerAddr + kStart, buf, kSize);
+    bool load(KpmClient& kpm, int targetPid, uint64_t playerAddr) {
+        pid  = targetPid;
+        addr = playerAddr;
+        ok   = kpm.read_mem(targetPid, playerAddr + kStart, buf, kSize);
         return ok;
     }
 
     template <typename T>
     T at(uintptr_t offset) const {
         T v{};
-        if (!ok || offset < kStart || offset + sizeof(T) > kEnd) return v;
-        std::memcpy(&v, buf + (offset - kStart), sizeof(T));
+        if (ok && offset >= kStart && offset + sizeof(T) <= kEnd) {
+            std::memcpy(&v, buf + (offset - kStart), sizeof(T));
+            return v;
+        }
+        if (pid > 0 && addr != 0) {
+            return g_kpm.rpm<T>(pid, addr + offset);
+        }
         return v;
     }
 };
@@ -234,11 +243,14 @@ struct ChainInfo {
     uint64_t match = 0;
     uint64_t lp    = 0;
     uint64_t dict  = 0;
+    uint64_t dc    = 0;
+    uint64_t sf    = 0;
 };
 
 static ChainInfo resolve_chain(int pid, uint64_t base) {
     ChainInfo best{};
     int bestScore = -1;
+    uint64_t lastDc = 0, lastSf = 0, lastBg = 0;
     const uintptr_t facadeOffs[2] = { Offsets::Base::GameFacade, Offsets::Base::GameFacade_Alt };
     const uintptr_t staticOffs[2] = { 0x0, 0x8 };
     DictEntry sampleBlock[24];
@@ -246,16 +258,19 @@ static ChainInfo resolve_chain(int pid, uint64_t base) {
     for (uintptr_t fOff : facadeOffs) {
         uint64_t directCell = g_kpm.rpm<uint64_t>(pid, base + fOff);
         if (!is_valid_ptr(directCell)) continue;
+        if (!lastDc) lastDc = directCell;
         uint64_t cands[2] = { directCell, g_kpm.rpm<uint64_t>(pid, directCell) };
 
         for (uint64_t gfClass : cands) {
             if (!is_valid_ptr(gfClass)) continue;
             uint64_t staticFields = g_kpm.rpm<uint64_t>(pid, gfClass + Offsets::Base::GameFacade_P2);
             if (!is_valid_ptr(staticFields)) continue;
+            if (!lastSf) lastSf = staticFields;
 
             for (uintptr_t sOff : staticOffs) {
                 uint64_t bg = g_kpm.rpm<uint64_t>(pid, staticFields + sOff);
                 if (!is_valid_ptr(bg)) continue;
+                if (!lastBg) lastBg = bg;
                 uint64_t match = g_kpm.rpm<uint64_t>(pid, bg + Offsets::Base::BaseGame_Match);
                 if (!is_valid_ptr(match)) continue;
 
@@ -285,7 +300,7 @@ static ChainInfo resolve_chain(int pid, uint64_t base) {
                         }
                         for (int si = 0; si < sampleN && usable < 8 && attempts < 24; ++si) {
                             uint64_t ep = sampleBlock[si].value;
-                            if (ep < 0x100000000ULL || !is_valid_ptr(ep) || ep == lp) continue;
+                            if (!is_valid_ptr(ep) || untag_ptr(ep) < 0x10000000ULL || same_ptr(ep, lp)) continue;
                             attempts++;
                             if (g_kpm.rpm<uint8_t>(pid, ep + Offsets::Player::IsDead) != 0) continue;
                             if (is_valid_ptr(g_kpm.rpm<uint64_t>(pid, ep + Offsets::Player::HeadTF))) {
@@ -306,10 +321,15 @@ static ChainInfo resolve_chain(int pid, uint64_t base) {
 
                 if (score > bestScore) {
                     bestScore = score;
-                    best = { bg, match, lp, bestDict };
+                    best = { bg, match, lp, bestDict, directCell, staticFields };
                 }
             }
         }
+    }
+    if (bestScore < 0) {
+        best.dc = lastDc;
+        best.sf = lastSf;
+        best.bg = lastBg;
     }
     return best;
 }
@@ -409,7 +429,7 @@ static void run_native_aim(int pid, SharedFrame& f, uint64_t& lockedAddr) {
     const EnemyEntry* chosen = nullptr;
     if (lockedAddr != 0) {
         for (int i = 0; i < f.enemyCount; ++i) {
-            if (f.enemies[i].addr == lockedAddr) {
+            if (same_ptr(f.enemies[i].addr, lockedAddr)) {
                 if (is_cand(f.enemies[i]) && screen_dist(f.enemies[i]) <= maxFov * 1.6f) {
                     chosen = &f.enemies[i];
                 }
@@ -581,6 +601,8 @@ static void scraper_loop() {
                     work.matchPtr = c.match;
                     work.localPlayer = c.lp;
                     work.bestDict = c.dict;
+                    work.diagDc = c.dc;
+                    work.diagSf = c.sf;
                 }
                 g_inMatchAtomic.store(false, std::memory_order_relaxed);
                 publish(work, DIAG_IDLE);
@@ -622,7 +644,7 @@ static void scraper_loop() {
         if (needChain) {
             lastChainMs = t0;
             ChainInfo c = resolve_chain(pid, base);
-            if (c.match != cachedChain.match || c.lp != cachedChain.lp || c.dict != cachedChain.dict) {
+            if (!same_ptr(c.match, cachedChain.match) || !same_ptr(c.lp, cachedChain.lp) || !same_ptr(c.dict, cachedChain.dict)) {
                 metaCache.clear();
                 g_cachedCamIntPtr.store(0, std::memory_order_relaxed);
             }
@@ -633,9 +655,11 @@ static void scraper_loop() {
         work.matchPtr = cachedChain.match;
         work.localPlayer = cachedChain.lp;
         work.bestDict = cachedChain.dict;
+        work.diagDc = cachedChain.dc;
+        work.diagSf = cachedChain.sf;
 
         if (!is_valid_ptr(cachedChain.bg) || !is_valid_ptr(cachedChain.match)) {
-            if (t0 - lastBaseVerifyMs >= 5000) {
+            if (t0 - lastBaseVerifyMs >= 1500) {
                 lastBaseVerifyMs = t0;
                 uint64_t freshBase = g_kpm.get_module_base(pid, "libil2cpp.so");
                 if (freshBase > 0 && freshBase != base) {
@@ -713,13 +737,14 @@ static void scraper_loop() {
 
             for (int i = 0; i < batch && outCount < kMaxEnemies; ++i) {
                 uint64_t pAddr = block[i].value;
-                if (pAddr < 0x100000000ULL || !is_valid_ptr(pAddr) || pAddr == cachedChain.lp) continue;
+                if (!is_valid_ptr(pAddr) || untag_ptr(pAddr) < 0x10000000ULL || same_ptr(pAddr, cachedChain.lp)) continue;
 
                 PlayerSpan span;
-                if (!span.load(g_kpm, pid, pAddr)) continue;
+                span.load(g_kpm, pid, pAddr);
                 if (span.at<uint8_t>(Offsets::Player::IsDead) != 0) continue;
 
-                EnemyMeta& meta = metaCache[pAddr];
+                uint64_t metaKey = untag_ptr(pAddr);
+                EnemyMeta& meta = metaCache[metaKey];
                 if (!meta.teamChecked) {
                     uint64_t av = span.at<uint64_t>(Offsets::Player::Avatar);
                     if (is_valid_ptr(av)) {
@@ -798,7 +823,7 @@ static void scraper_loop() {
                 rec.isVisible = meta.lastVisible ? 1 : 0;
                 rec.hpValid   = meta.lastHpValid ? 1 : 0;
                 std::strncpy(rec.name, meta.name.c_str(), sizeof(rec.name) - 1);
-                rec.addr      = pAddr;
+                rec.addr      = untag_ptr(pAddr);
             }
         }
 

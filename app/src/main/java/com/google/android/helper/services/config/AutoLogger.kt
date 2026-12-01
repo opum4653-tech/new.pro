@@ -55,6 +55,23 @@ object AutoLogger {
         }
     }
 
+    private val suCandidates = arrayOf(
+        "su", "/system/bin/su", "/system/xbin/su", "/sbin/su",
+        "/debug_ramdisk/su", "/vendor/bin/su", "/su/bin/su",
+        "/data/adb/ksu/bin/su", "/data/adb/ap/bin/su"
+    )
+
+    private fun openSuProcess(): Process? {
+        for (bin in suCandidates) {
+            if (bin.startsWith("/") && !File(bin).exists()) continue
+            try {
+                return ProcessBuilder(bin).start()
+            } catch (_: Exception) {
+            }
+        }
+        return null
+    }
+
     private fun writeText(text: String) {
         try {
             FileOutputStream(File(LOG_PATH), true).use { fos ->
@@ -67,7 +84,7 @@ object AutoLogger {
 
         try {
             if (suProc == null) {
-                suProc = Runtime.getRuntime().exec(arrayOf("su"))
+                suProc = openSuProcess()
             }
             val os = suProc?.outputStream ?: return
             val escaped = text.replace("'", "'\\''")

@@ -21,10 +21,6 @@ struct TransformMatrix {
     Vec4 scale;
 };
 
-static inline bool is_valid_ptr(uint64_t p) {
-    return p > 0x10000ULL && p < 0x0000FFFFFFFFFFFFULL;
-}
-
 static inline bool is_valid_matrix(const float* m) {
     for (int i = 0; i < 16; ++i) {
         if (!std::isfinite(m[i])) return false;

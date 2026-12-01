@@ -23,7 +23,7 @@ object NativeEngine {
 
     const val NUM_SLOTS = 4
     const val MAX_ENEMIES = 48
-    const val HEADER_SIZE = 152
+    const val HEADER_SIZE = 168
     const val ENEMY_STRIDE = 80
 
     private const val GAME_PKG = "com.dts.freefiremax"
@@ -345,8 +345,10 @@ object NativeEngine {
                         val fb = getActiveFrameBuffer()
                         val bgPtr = fb?.getLong(24) ?: 0L
                         val mPtr = fb?.getLong(32) ?: 0L
+                        val dcPtr = fb?.getLong(152) ?: 0L
+                        val sfPtr = fb?.getLong(160) ?: 0L
                         AutoLogger.log(
-                            "CPP_ENG stage=${ModConfig.diagStage} ms=${ModConfig.loopMs} root=${ModConfig.kpmActive} pid=${ModConfig.gamePid} base=0x${ModConfig.il2cppBase.toString(16)} bg=0x${bgPtr.toString(16)} m=0x${mPtr.toString(16)} inMatch=${ModConfig.inMatch} out=${ModConfig.enemyCount} draw=${espViewRef?.lastDrawnCount ?: -1} sz=${espViewRef?.lastSize ?: "0"}"
+                            "CPP_ENG stage=${ModConfig.diagStage} ms=${ModConfig.loopMs} root=${ModConfig.kpmActive} pid=${ModConfig.gamePid} base=0x${ModConfig.il2cppBase.toULong().toString(16)} dc=0x${dcPtr.toULong().toString(16)} sf=0x${sfPtr.toULong().toString(16)} bg=0x${bgPtr.toULong().toString(16)} m=0x${mPtr.toULong().toString(16)} inMatch=${ModConfig.inMatch} out=${ModConfig.enemyCount} draw=${espViewRef?.lastDrawnCount ?: -1} sz=${espViewRef?.lastSize ?: "0"}"
                         )
                     }
                 } catch (_: Throwable) {
@@ -365,31 +367,44 @@ object NativeEngine {
     }
 
     private fun resolvePidSu(pkg: String): Int {
-        return try {
-            val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", "ps -A -o PID,NAME 2>/dev/null || ps -A"))
-            val reader = BufferedReader(InputStreamReader(proc.inputStream))
-            var found = -1
-            while (true) {
-                val line = reader.readLine() ?: break
-                val trimmed = line.trim()
-                if (!trimmed.endsWith(" $pkg") && !trimmed.endsWith("\t$pkg")) continue
-                val parts = trimmed.split(' ', '\t')
-                for (part in parts) {
-                    if (part.isEmpty()) continue
-                    val p = part.toIntOrNull()
-                    if (p != null && p > 0) {
-                        found = p
+        for (suBin in suCandidates) {
+            if (suBin.startsWith("/") && !File(suBin).exists()) continue
+            var proc: Process? = null
+            try {
+                proc = ProcessBuilder(suBin, "-c", "pidof $pkg || ps -A -o PID,NAME 2>/dev/null || ps -A").start()
+                val reader = BufferedReader(InputStreamReader(proc.inputStream))
+                var found = -1
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    val trimmed = line.trim()
+                    val directPid = trimmed.toIntOrNull()
+                    if (directPid != null && directPid > 0) {
+                        found = directPid
                         break
                     }
+                    if (!trimmed.endsWith(" $pkg") && !trimmed.endsWith("\t$pkg")) continue
+                    val parts = trimmed.split(' ', '\t')
+                    for (part in parts) {
+                        if (part.isEmpty()) continue
+                        val p = part.toIntOrNull()
+                        if (p != null && p > 0) {
+                            found = p
+                            break
+                        }
+                    }
+                    if (found > 0) break
                 }
-                if (found > 0) break
+                reader.close()
+                proc.waitFor(3, TimeUnit.SECONDS)
+                if (found > 0) return found
+            } catch (_: Throwable) {
+            } finally {
+                try { proc?.outputStream?.close() } catch (_: Exception) {}
+                try { proc?.inputStream?.close() } catch (_: Exception) {}
+                try { proc?.errorStream?.close() } catch (_: Exception) {}
             }
-            reader.close()
-            proc.waitFor()
-            found
-        } catch (_: Exception) {
-            -1
         }
+        return -1
     }
 
     private fun resolveModuleBase(pid: Int, moduleName: String): Long {
@@ -473,6 +488,7 @@ object NativeEngine {
                 val v6Rules = v6.joinToString("\n") { "ip6tables -A GOOGLE_SHIELD -d $it -j DROP 2>/dev/null" }
                 """
                 UID=$(awk '/^com\.dts\.freefiremax[[:space:]]/{print ${'$'}2; exit}' /data/system/packages.list)
+                [ -z "${'$'}UID" ] && UID=$(stat -c %u /data/data/com.dts.freefiremax 2>/dev/null)
                 [ -z "${'$'}UID" ] && exit 1
                 iptables -D OUTPUT -m owner --uid-owner "${'$'}UID" -j GOOGLE_SHIELD 2>/dev/null || true
                 iptables -N GOOGLE_SHIELD 2>/dev/null || true
