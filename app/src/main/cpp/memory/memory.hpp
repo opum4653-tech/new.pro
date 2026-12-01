@@ -164,7 +164,7 @@ public:
             if (p2 > 0x10000000ULL) return elfCands[i];
         }
         if (elfCount > 0) return elfCands[0];
-        return firstMatch;
+        return 0;
     }
 
     bool read_mem(int pid, uint64_t addr, void* buf, size_t size) {

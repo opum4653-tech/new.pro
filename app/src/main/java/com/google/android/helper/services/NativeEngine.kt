@@ -342,8 +342,11 @@ object NativeEngine {
 
                     if (now - lastLogMs >= 1000L) {
                         lastLogMs = now
+                        val fb = getActiveFrameBuffer()
+                        val bgPtr = fb?.getLong(24) ?: 0L
+                        val mPtr = fb?.getLong(32) ?: 0L
                         AutoLogger.log(
-                            "CPP_ENG stage=${ModConfig.diagStage} ms=${ModConfig.loopMs} root=${ModConfig.kpmActive} pid=${ModConfig.gamePid} base=0x${ModConfig.il2cppBase.toString(16)} inMatch=${ModConfig.inMatch} out=${ModConfig.enemyCount} draw=${espViewRef?.lastDrawnCount ?: -1} sz=${espViewRef?.lastSize ?: "0"}"
+                            "CPP_ENG stage=${ModConfig.diagStage} ms=${ModConfig.loopMs} root=${ModConfig.kpmActive} pid=${ModConfig.gamePid} base=0x${ModConfig.il2cppBase.toString(16)} bg=0x${bgPtr.toString(16)} m=0x${mPtr.toString(16)} inMatch=${ModConfig.inMatch} out=${ModConfig.enemyCount} draw=${espViewRef?.lastDrawnCount ?: -1} sz=${espViewRef?.lastSize ?: "0"}"
                         )
                     }
                 } catch (_: Throwable) {
