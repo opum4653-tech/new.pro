@@ -87,44 +87,44 @@ namespace Offsets {
         "FFMAX",
         "com.dts.freefiremax",
 
-        0xAD68E18ULL,
-        0xAD6DC18ULL,
-        { 0ULL, 0ULL, 0ULL },
-        0xB8ULL,
+        0xAD68E18,
+        0xAD6DC18,
+        { 0, 0, 0 },
+        0xB8,
 
-        0x90ULL,
-        0xCCULL,
-        0xC0ULL,
-        0xD8ULL,
-        0xD8ULL,
+        0x90,
+        0xCC,
+        0xC0,
+        0xD8,
+        0xD8,
 
-        0x61CULL,
-        0x6A8ULL,
-        0x6F0ULL,
-        0x698ULL,
-        0x850ULL,
-        0x70ULL,
-        0x7CULL,
-        0x778ULL,
-        0x4A8ULL,
-        0x498ULL,
-        0ULL,
-        0x608ULL,
+        0x61C,
+        0x6A8,
+        0x6F0,
+        0x698,
+        0x850,
+        0x70,
+        0x7C,
+        0x778,
+        0x4A8,
+        0x498,
+        0,
+        0x608,
 
-        0x1D60ULL,
-        0x20ULL,
-        0x10ULL,
-        0x24C0ULL,
-        0x80ULL,
-        0ULL,
+        0x1D60,
+        0x20,
+        0x10,
+        0x24C0,
+        0x80,
+        0,
 
-        0x8A0ULL,
-        0x138ULL,
-        0x101ULL,
-        0x28ULL,
-        0x81ULL,
-        0x20ULL,
-        0x30ULL
+        0x8A0,
+        0x138,
+        0x101,
+        0x28,
+        0x81,
+        0x20,
+        0x30
     };
 
     // Profile 2: Free Fire MAX India (com.garena.game.ffi) — verified from NINMODS_DUMP\dump.cs
@@ -133,45 +133,45 @@ namespace Offsets {
         "FFI",
         "com.garena.game.ffi",
 
-        0ULL,
-        0ULL,
+        0,
+        0,
         // GameFacade$$CurrentMatch, GameFacade$$SetCurrentGame, GameFacade$$CurrentLocalPlayer
-        { 0x71b8488ULL, 0x71b5940ULL, 0x71b8884ULL },
-        0xB8ULL,
+        { 0x71b8488, 0x71b5940, 0x71b8884 },
+        0xB8,
 
-        0x90ULL,       // MatchGame.m_Match
-        0xCCULL,       // JMAGGLCNGIG.LOEPAKMFNJO
-        0xC0ULL,       // MatchGame.m_ReplicationEntitis
-        0xD8ULL,       // JMAGGLCNGIG.MHJCLOPOBAA (localPlayer)
-        0xD8ULL,       // MatchGame.m_CameraControllerManager
+        0x90,       // MatchGame.m_Match
+        0xCC,       // JMAGGLCNGIG.LOEPAKMFNJO
+        0xC0,       // MatchGame.m_ReplicationEntitis
+        0xD8,       // JMAGGLCNGIG.MHJCLOPOBAA (localPlayer)
+        0xD8,       // MatchGame.m_CameraControllerManager
 
-        0x614ULL,      // Player.<AKKPEKIHGAH>k__BackingField (AimRotation Quaternion)
-        0x6A0ULL,      // Player.GBKFHDFCPMD (Head ITransformNode)
-        0x6E8ULL,      // Player.GMJLIMFHMAE (LeftToe ITransformNode)
-        0x690ULL,      // Player.AHNCPOJPPCL (FollowCamera)
-        0x848ULL,      // Player.<AHDLLHMLNFI>k__BackingField (isFiring)
-        0x70ULL,       // ReplicationEntity.m_PRIDataPool
-        0x7CULL,       // AttackableEntity.CGJLEBOGBNP (isDead)
-        0x770ULL,      // Player.GGJOLDEEIEN (AvatarManager)
-        0x4A0ULL,      // Player.IsClientBot
-        0x490ULL,      // Player.BDHGDLFDHAL (NickName)
-        0x498ULL,      // Player.OriginalNickName fallback
-        0x600ULL,      // Player.ActiveUISightingWeapon
+        0x614,      // Player.<AKKPEKIHGAH>k__BackingField (AimRotation Quaternion)
+        0x6A0,      // Player.GBKFHDFCPMD (Head ITransformNode)
+        0x6E8,      // Player.GMJLIMFHMAE (LeftToe ITransformNode)
+        0x690,      // Player.AHNCPOJPPCL (FollowCamera)
+        0x848,      // Player.<AHDLLHMLNFI>k__BackingField (isFiring)
+        0x70,       // ReplicationEntity.m_PRIDataPool
+        0x7C,       // AttackableEntity.CGJLEBOGBNP (isDead)
+        0x770,      // Player.GGJOLDEEIEN (AvatarManager)
+        0x4A0,      // Player.IsClientBot
+        0x490,      // Player.BDHGDLFDHAL (NickName)
+        0x498,      // Player.OriginalNickName fallback
+        0x600,      // Player.ActiveUISightingWeapon
 
-        0ULL,          // 0x1D60 is a Single on FFI — do not read PhyXData
-        0ULL,
-        0ULL,
-        0x24A8ULL,     // PlayerNetwork.m_ShadowState (FCIFKKJNAJF)
-        0x80ULL,       // FCIFKKJNAJF.JDFKCAAFFKN (KOJPEFFGGIJ == 8 KnockDown)
-        0x1258ULL,     // Player.IsKnockedDownBleed
+        0,          // 0x1D60 is a Single on FFI — do not read PhyXData
+        0,
+        0,
+        0x24A8,     // PlayerNetwork.m_ShadowState (FCIFKKJNAJF)
+        0x80,       // FCIFKKJNAJF.JDFKCAAFFKN (KOJPEFFGGIJ == 8 KnockDown)
+        0x1258,     // Player.IsKnockedDownBleed
 
-        0x8A0ULL,      // HBIBDMMOOOK.JNGOKOIAFJN
-        0x138ULL,      // AvatarManager.LHEDBMJJOLM
-        0x101ULL,      // UmaAvatarSimple.IsVisible
-        0x28ULL,       // UMAAvatarBase.umaData
-        0x81ULL,       // UMAData.isTeammate
-        0x30ULL,       // CameraControllerBase.AFMGCAELKBD
-        0x20ULL        // CameraControllerBase.m_Manager / alt
+        0x8A0,      // HBIBDMMOOOK.JNGOKOIAFJN
+        0x138,      // AvatarManager.LHEDBMJJOLM
+        0x101,      // UmaAvatarSimple.IsVisible
+        0x28,       // UMAAvatarBase.umaData
+        0x81,       // UMAData.isTeammate
+        0x30,       // CameraControllerBase.AFMGCAELKBD
+        0x20        // CameraControllerBase.m_Manager / alt
     };
 
     inline const OffsetProfile* profile_for_variant(GameVariant v) {
