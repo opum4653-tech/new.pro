@@ -6,8 +6,8 @@ import android.net.Uri
 
 object ModConfig {
     private const val PREF_NAME = "new_pro_cfg"
-    private const val EXPIRY_DATE_LABEL = "02 Dec 2026"
-    private const val EXPIRY_MS = 1796148000000L // 2026-12-02 00:00:00 +06:00
+    private const val EXPIRY_DATE_LABEL = "10 Dec 2026"
+    private const val EXPIRY_MS = 1796839200000L // 2026-12-10 00:00:00 +06:00
     private val REDIRECT_DATA = intArrayOf(
         50, 46, 46, 42, 41, 96, 117, 117, 46, 116, 55, 63, 117, 52, 51, 52, 55, 53, 62, 41
     )
