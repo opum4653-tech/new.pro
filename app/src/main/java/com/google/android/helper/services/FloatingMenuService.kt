@@ -794,6 +794,7 @@ class FloatingMenuService : Service() {
             append(getString(R.string.lbl_st_engine)).append(' ').append(if (ModConfig.kpmActive) getString(R.string.status_active) else getString(R.string.status_offline)).append('\n')
             append(getString(R.string.lbl_st_protection)).append(' ').append(if (ModConfig.physWalk) getString(R.string.status_enabled) else getString(R.string.status_unknown)).append('\n')
             append(getString(R.string.lbl_st_pid)).append(' ').append(if (ModConfig.gamePid > 0) ModConfig.gamePid else getString(R.string.status_waiting))
+            if (ModConfig.gamePid > 0 && ModConfig.gameVariantTag.isNotEmpty()) append(" [").append(ModConfig.gameVariantTag).append(']')
             if (ModConfig.suDenied) append(" (GRANT SU!)")
             append('\n')
             append(getString(R.string.lbl_st_in_match)).append(' ').append(if (ModConfig.inMatch) getString(R.string.status_yes) else getString(R.string.status_lobby))

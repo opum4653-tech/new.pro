@@ -144,6 +144,7 @@ struct EnemyMeta {
     bool        lastKnocked = false;
     uint64_t    lastMetaMs  = 0;
     uint64_t    phyX        = 0;
+    uint64_t    shadowState = 0;
     uint64_t    headFailUntilMs = 0;
     BoneCache   headBone;
     BoneCache   footBone;
@@ -199,8 +200,9 @@ static bool get_node_pos_cached(int pid, uint64_t nodePtr, BoneCache& bc, Vec3& 
     return eval_unity_transform(g_kpm, pid, matrices, indices, index, out);
 }
 
-static bool read_health_cached(int pid, const PlayerSpan& span, EnemyMeta& meta, int32_t& curHP, int32_t& maxHP) {
-    uint64_t hpObj = span.at<uint64_t>(Offsets::Player::HP);
+static bool read_health_cached(int pid, const PlayerSpan& span, const Offsets::OffsetProfile& prof,
+                               EnemyMeta& meta, int32_t& curHP, int32_t& maxHP) {
+    uint64_t hpObj = span.at<uint64_t>(prof.playerHP);
     if (!is_valid_ptr(hpObj)) return false;
     if (hpObj != meta.hpObj || !is_valid_ptr(meta.hpDatas) || !is_valid_ptr(meta.hpElem0)) {
         meta.hpObj   = hpObj;
@@ -222,20 +224,30 @@ static bool read_health_cached(int pid, const PlayerSpan& span, EnemyMeta& meta,
     return curHP >= 0 && curHP <= 10000 && (curHP > 0 || maxRead);
 }
 
-static void read_name(int pid, const PlayerSpan& span, char out[32]) {
+static bool read_il2cpp_ascii(int pid, uint64_t sp, char out[32]) {
     out[0] = '\0';
-    uint64_t sp = span.at<uint64_t>(Offsets::Player::Name);
-    if (!is_valid_ptr(sp)) return;
+    if (!is_valid_ptr(sp)) return false;
     int32_t len = g_kpm.rpm<int32_t>(pid, sp + 0x10);
-    if (len <= 0 || len > 64) return;
+    if (len <= 0 || len > 64) return false;
     uint16_t utf16[65]{};
-    if (!g_kpm.read_mem(pid, sp + 0x14, utf16, static_cast<size_t>(len) * 2)) return;
+    if (!g_kpm.read_mem(pid, sp + 0x14, utf16, static_cast<size_t>(len) * 2)) return false;
     int n = 0;
     for (int i = 0; i < len && n < 31; ++i) {
         uint16_t c = utf16[i];
         if (c >= 0x20 && c <= 0x7E) out[n++] = static_cast<char>(c);
     }
     out[n] = '\0';
+    return n > 0;
+}
+
+static void read_name(int pid, const PlayerSpan& span, const Offsets::OffsetProfile& prof, char out[32]) {
+    out[0] = '\0';
+    if (prof.playerName != 0) {
+        if (read_il2cpp_ascii(pid, span.at<uint64_t>(prof.playerName), out)) return;
+    }
+    if (prof.playerNameAlt != 0) {
+        read_il2cpp_ascii(pid, span.at<uint64_t>(prof.playerNameAlt), out);
+    }
 }
 
 struct ChainInfo {
@@ -247,15 +259,28 @@ struct ChainInfo {
     uint64_t sf    = 0;
 };
 
-static ChainInfo resolve_chain(int pid, uint64_t base) {
+static ChainInfo resolve_chain(int pid, uint64_t base, const Offsets::OffsetProfile& prof, uint64_t& cachedDynFacadeOff) {
     ChainInfo best{};
     int bestScore = -1;
     uint64_t lastDc = 0, lastSf = 0, lastBg = 0;
-    const uintptr_t facadeOffs[2] = { Offsets::Base::GameFacade, Offsets::Base::GameFacade_Alt };
+
+    uintptr_t facadeOffs[2] = { prof.gameFacade, prof.gameFacadeAlt };
+    if (prof.facadeMethodRvas[0] != 0) {
+        if (cachedDynFacadeOff == 0) {
+            cachedDynFacadeOff = g_kpm.resolve_facade_dynamic(pid, base, prof, true);
+            if (cachedDynFacadeOff == 0) {
+                cachedDynFacadeOff = g_kpm.resolve_facade_dynamic(pid, base, prof, false);
+            }
+        }
+        facadeOffs[0] = static_cast<uintptr_t>(cachedDynFacadeOff);
+        facadeOffs[1] = 0;
+    }
+
     const uintptr_t staticOffs[2] = { 0x0, 0x8 };
     DictEntry sampleBlock[24];
 
     for (uintptr_t fOff : facadeOffs) {
+        if (fOff == 0) continue;
         uint64_t directCell = g_kpm.rpm<uint64_t>(pid, base + fOff);
         if (!is_valid_ptr(directCell)) continue;
         if (!lastDc) lastDc = directCell;
@@ -263,7 +288,7 @@ static ChainInfo resolve_chain(int pid, uint64_t base) {
 
         for (uint64_t gfClass : cands) {
             if (!is_valid_ptr(gfClass)) continue;
-            uint64_t staticFields = g_kpm.rpm<uint64_t>(pid, gfClass + Offsets::Base::GameFacade_P2);
+            uint64_t staticFields = g_kpm.rpm<uint64_t>(pid, gfClass + prof.gameFacadeP2);
             if (!is_valid_ptr(staticFields)) continue;
             if (!lastSf) lastSf = staticFields;
 
@@ -271,16 +296,16 @@ static ChainInfo resolve_chain(int pid, uint64_t base) {
                 uint64_t bg = g_kpm.rpm<uint64_t>(pid, staticFields + sOff);
                 if (!is_valid_ptr(bg)) continue;
                 if (!lastBg) lastBg = bg;
-                uint64_t match = g_kpm.rpm<uint64_t>(pid, bg + Offsets::Base::BaseGame_Match);
+                uint64_t match = g_kpm.rpm<uint64_t>(pid, bg + prof.baseGameMatch);
                 if (!is_valid_ptr(match)) continue;
 
-                uint64_t lp = g_kpm.rpm<uint64_t>(pid, match + Offsets::Base::Match_LocalPlayer);
+                uint64_t lp = g_kpm.rpm<uint64_t>(pid, match + prof.matchLocalPlayer);
                 int score = is_valid_ptr(lp) ? 1000 : 0;
 
                 uint64_t dicts[4] = {
-                    g_kpm.rpm<uint64_t>(pid, bg + Offsets::Base::Match_PlayerDict),
+                    g_kpm.rpm<uint64_t>(pid, bg + prof.matchPlayerDict),
                     g_kpm.rpm<uint64_t>(pid, bg + 0xC8),
-                    g_kpm.rpm<uint64_t>(pid, match + Offsets::Base::Match_PlayerDict),
+                    g_kpm.rpm<uint64_t>(pid, match + prof.matchPlayerDict),
                     g_kpm.rpm<uint64_t>(pid, match + 0xC8)
                 };
                 uint64_t bestDict = 0;
@@ -302,8 +327,8 @@ static ChainInfo resolve_chain(int pid, uint64_t base) {
                             uint64_t ep = sampleBlock[si].value;
                             if (!is_valid_ptr(ep) || untag_ptr(ep) < 0x10000000ULL || same_ptr(ep, lp)) continue;
                             attempts++;
-                            if (g_kpm.rpm<uint8_t>(pid, ep + Offsets::Player::IsDead) != 0) continue;
-                            if (is_valid_ptr(g_kpm.rpm<uint64_t>(pid, ep + Offsets::Player::HeadTF))) {
+                            if (g_kpm.rpm<uint8_t>(pid, ep + prof.playerIsDead) != 0) continue;
+                            if (is_valid_ptr(g_kpm.rpm<uint64_t>(pid, ep + prof.playerHeadTF))) {
                                 usable++;
                             }
                         }
@@ -316,7 +341,7 @@ static ChainInfo resolve_chain(int pid, uint64_t base) {
                 }
                 if (bestDictScore > 0) score += bestDictScore;
 
-                int32_t ms = g_kpm.rpm<int32_t>(pid, match + Offsets::Base::MatchIsRunning);
+                int32_t ms = g_kpm.rpm<int32_t>(pid, match + prof.matchIsRunning);
                 if (ms == 1 || (ms != 0 && ms != 4)) score += 50;
 
                 if (score > bestScore) {
@@ -330,6 +355,9 @@ static ChainInfo resolve_chain(int pid, uint64_t base) {
         best.dc = lastDc;
         best.sf = lastSf;
         best.bg = lastBg;
+        if (prof.facadeMethodRvas[0] != 0 && !is_valid_ptr(lastBg)) {
+            cachedDynFacadeOff = 0;
+        }
     }
     return best;
 }
@@ -343,14 +371,15 @@ static bool try_matrix(int pid, uint64_t intPtr, float outM[16]) {
     return true;
 }
 
-static bool resolve_view_matrix(int pid, uint64_t bg, uint64_t lp, float outM[16]) {
+static bool resolve_view_matrix(int pid, uint64_t bg, uint64_t lp, const Offsets::OffsetProfile& prof, float outM[16]) {
     uint64_t cachedInt = g_cachedCamIntPtr.load(std::memory_order_relaxed);
     if (is_valid_ptr(cachedInt) && try_matrix(pid, cachedInt, outM)) return true;
 
-    uint64_t camObj = g_kpm.rpm<uint64_t>(pid, lp + Offsets::Player::Camera);
+    uint64_t camObj = g_kpm.rpm<uint64_t>(pid, lp + prof.playerCamera);
     if (is_valid_ptr(camObj)) {
-        const uintptr_t follows[3] = { Offsets::Camera::Follow, Offsets::Camera::Follow_Alt, 0x28 };
+        const uintptr_t follows[3] = { prof.cameraFollow, prof.cameraFollowAlt, 0x28 };
         for (uintptr_t fOff : follows) {
+            if (fOff == 0) continue;
             uint64_t camPtr = g_kpm.rpm<uint64_t>(pid, camObj + fOff);
             if (!is_valid_ptr(camPtr)) continue;
             uint64_t intPtr = g_kpm.rpm<uint64_t>(pid, camPtr + Offsets::Camera::IntPtr);
@@ -361,13 +390,13 @@ static bool resolve_view_matrix(int pid, uint64_t bg, uint64_t lp, float outM[16
         }
     }
 
-    uint64_t camMgr = g_kpm.rpm<uint64_t>(pid, bg + 0xD8);
+    uint64_t camMgr = g_kpm.rpm<uint64_t>(pid, bg + prof.cameraBase);
     if (is_valid_ptr(camMgr)) {
         const uintptr_t camOffs[2] = { 0x20, 0x28 };
         for (uintptr_t cOff : camOffs) {
             uint64_t c = g_kpm.rpm<uint64_t>(pid, camMgr + cOff);
             if (is_valid_ptr(c)) {
-                uint64_t intPtr = g_kpm.rpm<uint64_t>(pid, c + 0x10);
+                uint64_t intPtr = g_kpm.rpm<uint64_t>(pid, c + Offsets::Camera::IntPtr);
                 if (try_matrix(pid, intPtr, outM)) {
                     g_cachedCamIntPtr.store(intPtr, std::memory_order_relaxed);
                     return true;
@@ -378,7 +407,7 @@ static bool resolve_view_matrix(int pid, uint64_t bg, uint64_t lp, float outM[16
     return false;
 }
 
-static void run_native_aim(int pid, SharedFrame& f, uint64_t& lockedAddr) {
+static void run_native_aim(int pid, const Offsets::OffsetProfile& prof, SharedFrame& f, uint64_t& lockedAddr) {
     if (!g_hub.cfg.aimEnabled.load(std::memory_order_relaxed) || !f.inMatch || f.enemyCount == 0) {
         lockedAddr = 0;
         g_touchAim.release();
@@ -490,7 +519,7 @@ static void run_native_aim(int pid, SharedFrame& f, uint64_t& lockedAddr) {
         float targetQ[4], nextQ[4];
         if (!look_rotation(tx - f.camPos[0], ty - f.camPos[1], tz - f.camPos[2], targetQ)) return;
         if (!slerp_clamped(f.curRot, targetQ, smooth, 0.35f, nextQ)) return;
-        g_kpm.write_mem(pid, f.localPlayer + Offsets::Player::Rotation, nextQ, sizeof(nextQ));
+        g_kpm.write_mem(pid, f.localPlayer + prof.playerRotation, nextQ, sizeof(nextQ));
     }
 }
 
@@ -524,6 +553,9 @@ static void scraper_loop() {
     ChainInfo cachedChain{};
     int lastPidSeen = -1;
     uint64_t lastBaseSeen = 0;
+    GameVariant curVariant = VARIANT_NONE;
+    GameVariant lastVariantSeen = VARIANT_NONE;
+    uint64_t dynFacadeOff = 0;
     uint64_t lastChainMs = 0;
     uint64_t lastIdleMs = 0;
     uint64_t lastPidScanMs = 0;
@@ -554,30 +586,47 @@ static void scraper_loop() {
         int pid = g_targetPid.load(std::memory_order_relaxed);
         uint64_t base = g_targetBase.load(std::memory_order_relaxed);
 
-        if (pid > 0 && (t0 - lastPidAliveMs >= 1500)) {
+        if (pid > 0 && (curVariant == VARIANT_NONE || pid != lastPidSeen || (t0 - lastPidAliveMs >= 1500))) {
             lastPidAliveMs = t0;
-            if (kill(pid, 0) != 0) {
+            GameVariant checked = (kill(pid, 0) == 0) ? g_kpm.verify_pid_variant(pid) : VARIANT_NONE;
+            if (checked == VARIANT_NONE) {
                 pid = -1;
                 base = 0;
+                curVariant = VARIANT_NONE;
                 g_targetPid.store(-1, std::memory_order_relaxed);
                 g_targetBase.store(0, std::memory_order_relaxed);
+            } else {
+                curVariant = checked;
             }
         }
-        if (pid <= 0 && (t0 - lastPidScanMs >= 1000)) {
-            lastPidScanMs = t0;
-            pid = g_kpm.get_pid_kpm("com.dts.freefiremax");
-            if (pid > 0) g_targetPid.store(pid, std::memory_order_relaxed);
+        if (pid <= 0) {
+            curVariant = VARIANT_NONE;
+            if (t0 - lastPidScanMs >= 1000) {
+                lastPidScanMs = t0;
+                pid = g_kpm.detect_game_pid(curVariant);
+                if (pid > 0 && curVariant != VARIANT_NONE) {
+                    g_targetPid.store(pid, std::memory_order_relaxed);
+                } else {
+                    pid = -1;
+                    curVariant = VARIANT_NONE;
+                }
+            }
         }
-        if (pid > 0 && base == 0 && (t0 - lastBaseScanMs >= 1000)) {
+
+        const Offsets::OffsetProfile* prof = Offsets::profile_for_variant(curVariant);
+
+        if (pid > 0 && prof && base == 0 && (t0 - lastBaseScanMs >= 1000)) {
             lastBaseScanMs = t0;
-            base = g_kpm.get_module_base(pid, "libil2cpp.so");
+            base = g_kpm.get_module_base(pid, "libil2cpp.so", prof);
             if (base > 0) g_targetBase.store(base, std::memory_order_relaxed);
         }
 
-        if (pid != lastPidSeen || base != lastBaseSeen) {
+        if (pid != lastPidSeen || base != lastBaseSeen || curVariant != lastVariantSeen) {
             lastPidSeen = pid;
             lastBaseSeen = base;
+            lastVariantSeen = curVariant;
             cachedChain = {};
+            dynFacadeOff = 0;
             g_cachedCamIntPtr.store(0, std::memory_order_relaxed);
             g_inMatchAtomic.store(false, std::memory_order_relaxed);
             metaCache.clear();
@@ -595,8 +644,9 @@ static void scraper_loop() {
                 work.physOk = phys ? 1 : 0;
                 work.gamePid = pid;
                 work.il2cppBase = base;
-                if (kpmOk && pid > 0 && base > 0) {
-                    ChainInfo c = resolve_chain(pid, base);
+                work.gameVariant = static_cast<uint32_t>(curVariant);
+                if (kpmOk && pid > 0 && base > 0 && prof) {
+                    ChainInfo c = resolve_chain(pid, base, *prof, dynFacadeOff);
                     work.baseGame = c.bg;
                     work.matchPtr = c.match;
                     work.localPlayer = c.lp;
@@ -618,6 +668,7 @@ static void scraper_loop() {
         work.physOk = phys ? 1 : 0;
         work.gamePid = pid;
         work.il2cppBase = base;
+        work.gameVariant = static_cast<uint32_t>(curVariant);
 
         if (!kpmOk) {
             g_inMatchAtomic.store(false, std::memory_order_relaxed);
@@ -625,7 +676,7 @@ static void scraper_loop() {
             usleep(100000);
             continue;
         }
-        if (pid <= 0) {
+        if (pid <= 0 || !prof) {
             g_inMatchAtomic.store(false, std::memory_order_relaxed);
             publish(work, DIAG_NO_PID);
             usleep(100000);
@@ -643,7 +694,7 @@ static void scraper_loop() {
                          (t0 - lastChainMs >= 1200);
         if (needChain) {
             lastChainMs = t0;
-            ChainInfo c = resolve_chain(pid, base);
+            ChainInfo c = resolve_chain(pid, base, *prof, dynFacadeOff);
             if (!same_ptr(c.match, cachedChain.match) || !same_ptr(c.lp, cachedChain.lp) || !same_ptr(c.dict, cachedChain.dict)) {
                 metaCache.clear();
                 g_cachedCamIntPtr.store(0, std::memory_order_relaxed);
@@ -661,7 +712,7 @@ static void scraper_loop() {
         if (!is_valid_ptr(cachedChain.bg) || !is_valid_ptr(cachedChain.match)) {
             if (t0 - lastBaseVerifyMs >= 1500) {
                 lastBaseVerifyMs = t0;
-                uint64_t freshBase = g_kpm.get_module_base(pid, "libil2cpp.so");
+                uint64_t freshBase = g_kpm.get_module_base(pid, "libil2cpp.so", prof);
                 if (freshBase > 0 && freshBase != base) {
                     g_targetBase.store(freshBase, std::memory_order_relaxed);
                 }
@@ -674,8 +725,8 @@ static void scraper_loop() {
             continue;
         }
 
-        int32_t msMatch = g_kpm.rpm<int32_t>(pid, cachedChain.match + Offsets::Base::MatchIsRunning);
-        int32_t msBase  = g_kpm.rpm<int32_t>(pid, cachedChain.bg + Offsets::Base::MatchIsRunning);
+        int32_t msMatch = g_kpm.rpm<int32_t>(pid, cachedChain.match + prof->matchIsRunning);
+        int32_t msBase  = g_kpm.rpm<int32_t>(pid, cachedChain.bg + prof->matchIsRunning);
         bool matchActive = is_valid_ptr(cachedChain.lp) || (msMatch == 1 || (msMatch != 4 && msMatch != 0)) || (msBase == 1);
         if (!matchActive || !is_valid_ptr(cachedChain.lp) || !is_valid_ptr(cachedChain.dict)) {
             uint8_t d = !is_valid_ptr(cachedChain.lp) ? DIAG_NO_LP : (!is_valid_ptr(cachedChain.dict) ? DIAG_NO_DICT : DIAG_IDLE);
@@ -687,7 +738,7 @@ static void scraper_loop() {
             continue;
         }
 
-        if (!resolve_view_matrix(pid, cachedChain.bg, cachedChain.lp, work.viewMatrix)) {
+        if (!resolve_view_matrix(pid, cachedChain.bg, cachedChain.lp, *prof, work.viewMatrix)) {
             g_cachedCamIntPtr.store(0, std::memory_order_relaxed);
             g_inMatchAtomic.store(false, std::memory_order_relaxed);
             publish(work, DIAG_NO_VM);
@@ -699,15 +750,15 @@ static void scraper_loop() {
         g_inMatchAtomic.store(true, std::memory_order_relaxed);
 
         if (g_hub.cfg.aimEnabled.load(std::memory_order_relaxed)) {
-            work.localFiring = g_kpm.rpm<uint8_t>(pid, cachedChain.lp + Offsets::Player::IsFiring) ? 1 : 0;
-            uint64_t wPtr = g_kpm.rpm<uint64_t>(pid, cachedChain.lp + Offsets::Player::Weapon);
-            work.localSighted = (is_valid_ptr(wPtr) && g_kpm.rpm<uint8_t>(pid, wPtr + Offsets::Weapon::IsSight) != 0) ? 1 : 0;
-            g_kpm.read_mem(pid, cachedChain.lp + Offsets::Player::Rotation, work.curRot, sizeof(work.curRot));
+            work.localFiring = g_kpm.rpm<uint8_t>(pid, cachedChain.lp + prof->playerIsFiring) ? 1 : 0;
+            uint64_t wPtr = g_kpm.rpm<uint64_t>(pid, cachedChain.lp + prof->playerWeapon);
+            work.localSighted = (is_valid_ptr(wPtr) && g_kpm.rpm<uint8_t>(pid, wPtr + prof->weaponIsSight) != 0) ? 1 : 0;
+            g_kpm.read_mem(pid, cachedChain.lp + prof->playerRotation, work.curRot, sizeof(work.curRot));
         }
 
         Vec3 camPos{};
         if (!get_camera_position(work.viewMatrix, camPos)) {
-            uint64_t localHead = g_kpm.rpm<uint64_t>(pid, cachedChain.lp + Offsets::Player::HeadTF);
+            uint64_t localHead = g_kpm.rpm<uint64_t>(pid, cachedChain.lp + prof->playerHeadTF);
             get_node_pos_uncached(pid, localHead, camPos);
         }
         work.camPos[0] = camPos.x; work.camPos[1] = camPos.y; work.camPos[2] = camPos.z;
@@ -741,20 +792,20 @@ static void scraper_loop() {
 
                 PlayerSpan span;
                 span.load(g_kpm, pid, pAddr);
-                if (span.at<uint8_t>(Offsets::Player::IsDead) != 0) continue;
+                if (span.at<uint8_t>(prof->playerIsDead) != 0) continue;
 
                 uint64_t metaKey = untag_ptr(pAddr);
                 EnemyMeta& meta = metaCache[metaKey];
                 if (!meta.teamChecked) {
-                    uint64_t av = span.at<uint64_t>(Offsets::Player::Avatar);
+                    uint64_t av = span.at<uint64_t>(prof->playerAvatar);
                     if (is_valid_ptr(av)) {
-                        uint64_t uma = g_kpm.rpm<uint64_t>(pid, av + Offsets::Avatar::Uma);
+                        uint64_t uma = g_kpm.rpm<uint64_t>(pid, av + prof->avatarUma);
                         if (is_valid_ptr(uma)) {
                             meta.uma = uma;
-                            meta.lastVisible = g_kpm.rpm<uint8_t>(pid, uma + Offsets::Avatar::Uma_Visible) != 0;
-                            uint64_t umaData = g_kpm.rpm<uint64_t>(pid, uma + Offsets::Avatar::Uma_Data);
+                            meta.lastVisible = g_kpm.rpm<uint8_t>(pid, uma + prof->umaVisible) != 0;
+                            uint64_t umaData = g_kpm.rpm<uint64_t>(pid, uma + prof->umaData);
                             if (is_valid_ptr(umaData)) {
-                                meta.isTeammate = g_kpm.rpm<uint8_t>(pid, umaData + Offsets::Avatar::UmaData_Teammate) != 0;
+                                meta.isTeammate = g_kpm.rpm<uint8_t>(pid, umaData + prof->umaDataTeammate) != 0;
                                 meta.teamChecked = true;
                             }
                         }
@@ -765,19 +816,33 @@ static void scraper_loop() {
                 if (meta.lastMetaMs == 0 || t0 - meta.lastMetaMs >= 50) {
                     meta.lastMetaMs = t0;
                     if (is_valid_ptr(meta.uma)) {
-                        meta.lastVisible = g_kpm.rpm<uint8_t>(pid, meta.uma + Offsets::Avatar::Uma_Visible) != 0;
+                        meta.lastVisible = g_kpm.rpm<uint8_t>(pid, meta.uma + prof->umaVisible) != 0;
                     }
                     if (needHp) {
                         int32_t chp = 0, mhp = 200;
-                        meta.lastHpValid = read_health_cached(pid, span, meta, chp, mhp);
+                        meta.lastHpValid = read_health_cached(pid, span, *prof, meta, chp, mhp);
                         if (meta.lastHpValid) { meta.lastHp = chp; meta.lastMaxHp = mhp; }
                     }
                     if (needKnk) {
-                        if (!is_valid_ptr(meta.phyX)) meta.phyX = g_kpm.rpm<uint64_t>(pid, pAddr + Offsets::Player::PhyXData);
                         bool knk = false;
-                        if (is_valid_ptr(meta.phyX)) {
-                            uint64_t md = g_kpm.rpm<uint64_t>(pid, meta.phyX + Offsets::Player::PhyX_MaybeDead);
-                            if (is_valid_ptr(md)) knk = (g_kpm.rpm<int32_t>(pid, md + Offsets::Player::PhyX_IsKnocked) == 8);
+                        if (prof->playerPhyXData != 0 && prof->playerPhyXMaybeDead != 0 && prof->playerPhyXIsKnocked != 0) {
+                            if (!is_valid_ptr(meta.phyX)) meta.phyX = g_kpm.rpm<uint64_t>(pid, pAddr + prof->playerPhyXData);
+                            if (is_valid_ptr(meta.phyX)) {
+                                uint64_t md = g_kpm.rpm<uint64_t>(pid, meta.phyX + prof->playerPhyXMaybeDead);
+                                if (is_valid_ptr(md)) knk = (g_kpm.rpm<int32_t>(pid, md + prof->playerPhyXIsKnocked) == 8);
+                            }
+                        } else {
+                            if (prof->playerKnockedBleed != 0) {
+                                knk = (g_kpm.rpm<uint8_t>(pid, pAddr + prof->playerKnockedBleed) != 0);
+                            }
+                            if (!knk && prof->playerShadowState != 0 && prof->playerShadowXPose != 0) {
+                                if (!is_valid_ptr(meta.shadowState)) {
+                                    meta.shadowState = g_kpm.rpm<uint64_t>(pid, pAddr + prof->playerShadowState);
+                                }
+                                if (is_valid_ptr(meta.shadowState)) {
+                                    knk = (g_kpm.rpm<int32_t>(pid, meta.shadowState + prof->playerShadowXPose) == 8);
+                                }
+                            }
                         }
                         meta.lastKnocked = knk;
                     }
@@ -786,7 +851,7 @@ static void scraper_loop() {
                 if (needHp && meta.lastHpValid && meta.lastHp <= 0) continue;
 
                 if (meta.headFailUntilMs > t0) continue;
-                uint64_t headTF = span.at<uint64_t>(Offsets::Player::HeadTF);
+                uint64_t headTF = span.at<uint64_t>(prof->playerHeadTF);
                 Vec3 headPos{};
                 if (!get_node_pos_cached(pid, headTF, meta.headBone, headPos)) {
                     meta.headFailUntilMs = t0 + 500;
@@ -794,7 +859,7 @@ static void scraper_loop() {
                 }
                 meta.headFailUntilMs = 0;
 
-                uint64_t footTF = span.at<uint64_t>(Offsets::Player::FootTF);
+                uint64_t footTF = span.at<uint64_t>(prof->playerFootTF);
                 Vec3 toePos{};
                 if (!get_node_pos_cached(pid, footTF, meta.footBone, toePos)) {
                     toePos = { headPos.x, headPos.y - 1.65f, headPos.z };
@@ -806,7 +871,7 @@ static void scraper_loop() {
 
                 if (needName && !meta.nameLoaded) {
                     char nb[32];
-                    read_name(pid, span, nb);
+                    read_name(pid, span, *prof, nb);
                     meta.name = nb;
                     meta.nameLoaded = true;
                 }
@@ -818,7 +883,7 @@ static void scraper_loop() {
                 rec.distance  = dist;
                 rec.hp        = meta.lastHpValid ? meta.lastHp : 0;
                 rec.maxHp     = meta.lastHpValid ? meta.lastMaxHp : 0;
-                rec.isBot     = span.at<uint8_t>(Offsets::Player::IsBot) ? 1 : 0;
+                rec.isBot     = span.at<uint8_t>(prof->playerIsBot) ? 1 : 0;
                 rec.isKnocked = meta.lastKnocked ? 1 : 0;
                 rec.isVisible = meta.lastVisible ? 1 : 0;
                 rec.hpValid   = meta.lastHpValid ? 1 : 0;
@@ -837,7 +902,7 @@ static void scraper_loop() {
         }
 
         work.enemyCount = outCount;
-        run_native_aim(pid, work, lockedAimAddr);
+        run_native_aim(pid, *prof, work, lockedAimAddr);
         work.loopMs = static_cast<uint32_t>(now_ms() - t0);
 
         publish(work, DIAG_OK);

@@ -51,6 +51,7 @@ object ModConfig {
     @Volatile var enemyCount      = 0
     @Volatile var loopMs          = 0
     @Volatile var diagStage       = "IDLE"
+    @Volatile var gameVariantTag  = ""
 
     fun load(context: Context) {
         if (loaded) return

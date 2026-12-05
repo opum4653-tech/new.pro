@@ -23,12 +23,13 @@ object NativeEngine {
 
     const val NUM_SLOTS = 4
     const val MAX_ENEMIES = 48
-    const val HEADER_SIZE = 168
+    const val HEADER_SIZE = 172
     const val ENEMY_STRIDE = 80
 
-    private const val GAME_PKG = "com.dts.freefiremax"
-    private const val GAME_FACADE = 0xAD68E18L
-    private const val GAME_FACADE_ALT = 0xAD6DC18L
+    private val targetPackages = arrayOf(
+        "com.dts.freefiremax",
+        "com.garena.game.ffi"
+    )
 
     @JvmStatic external fun nativeInitShm(shmPath: String): Boolean
     @JvmStatic external fun nativeTestKpm(): Int
@@ -290,6 +291,7 @@ object NativeEngine {
         val pid = bb.getInt(12)
         val base = bb.getLong(16)
         val loopMs = bb.getInt(148)
+        val variantCode = bb.getInt(168)
 
         ModConfig.kpmActive = kpmOk
         ModConfig.physWalk = physOk
@@ -298,6 +300,11 @@ object NativeEngine {
         ModConfig.gamePid = pid
         ModConfig.il2cppBase = base
         ModConfig.loopMs = loopMs
+        ModConfig.gameVariantTag = when (variantCode) {
+            1 -> "FFMAX"
+            2 -> "FFI"
+            else -> ""
+        }
         ModConfig.diagStage = when (diagCode) {
             0 -> "IDLE"
             1 -> "NO_ROOT"
@@ -325,10 +332,13 @@ object NativeEngine {
                     if (alive) {
                         ModConfig.suDenied = false
                         if (ModConfig.gamePid <= 0) {
-                            val suPid = resolvePidSu(GAME_PKG)
-                            if (suPid > 0) {
-                                cachedPid = suPid
-                                nativeSetTarget(suPid, 0L)
+                            for (pkg in targetPackages) {
+                                val suPid = resolvePidSu(pkg)
+                                if (suPid > 0) {
+                                    cachedPid = suPid
+                                    nativeSetTarget(suPid, 0L)
+                                    break
+                                }
                             }
                         } else {
                             cachedPid = ModConfig.gamePid
@@ -348,7 +358,7 @@ object NativeEngine {
                         val dcPtr = fb?.getLong(152) ?: 0L
                         val sfPtr = fb?.getLong(160) ?: 0L
                         AutoLogger.log(
-                            "CPP_ENG stage=${ModConfig.diagStage} ms=${ModConfig.loopMs} root=${ModConfig.kpmActive} pid=${ModConfig.gamePid} base=0x${ModConfig.il2cppBase.toULong().toString(16)} dc=0x${dcPtr.toULong().toString(16)} sf=0x${sfPtr.toULong().toString(16)} bg=0x${bgPtr.toULong().toString(16)} m=0x${mPtr.toULong().toString(16)} inMatch=${ModConfig.inMatch} out=${ModConfig.enemyCount} draw=${espViewRef?.lastDrawnCount ?: -1} sz=${espViewRef?.lastSize ?: "0"}"
+                            "CPP_ENG game=${ModConfig.gameVariantTag.ifEmpty { "NONE" }} stage=${ModConfig.diagStage} ms=${ModConfig.loopMs} root=${ModConfig.kpmActive} pid=${ModConfig.gamePid} base=0x${ModConfig.il2cppBase.toULong().toString(16)} dc=0x${dcPtr.toULong().toString(16)} sf=0x${sfPtr.toULong().toString(16)} bg=0x${bgPtr.toULong().toString(16)} m=0x${mPtr.toULong().toString(16)} inMatch=${ModConfig.inMatch} out=${ModConfig.enemyCount} draw=${espViewRef?.lastDrawnCount ?: -1} sz=${espViewRef?.lastSize ?: "0"}"
                         )
                     }
                 } catch (_: Throwable) {
@@ -377,15 +387,17 @@ object NativeEngine {
                 while (true) {
                     val line = reader.readLine() ?: break
                     val trimmed = line.trim()
-                    val directPid = trimmed.toIntOrNull()
-                    if (directPid != null && directPid > 0) {
-                        found = directPid
-                        break
+                    if (trimmed.isEmpty()) continue
+                    val parts = trimmed.split(' ', '\t').filter { it.isNotEmpty() }
+                    if (parts.isNotEmpty() && parts.all { it.toIntOrNull() != null }) {
+                        val firstPid = parts[0].toInt()
+                        if (firstPid > 0) {
+                            found = firstPid
+                            break
+                        }
                     }
                     if (!trimmed.endsWith(" $pkg") && !trimmed.endsWith("\t$pkg")) continue
-                    val parts = trimmed.split(' ', '\t')
                     for (part in parts) {
-                        if (part.isEmpty()) continue
                         val p = part.toIntOrNull()
                         if (p != null && p > 0) {
                             found = p
@@ -405,40 +417,6 @@ object NativeEngine {
             }
         }
         return -1
-    }
-
-    private fun resolveModuleBase(pid: Int, moduleName: String): Long {
-        if (pid <= 0) return 0L
-        return try {
-            val cmd = "grep '$moduleName' /proc/$pid/maps"
-            val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
-            val reader = BufferedReader(InputStreamReader(proc.inputStream))
-            val allLines = reader.readLines()
-            reader.close()
-            proc.waitFor()
-
-            val elfCands = ArrayList<Long>()
-            var firstMatch = 0L
-            for (line in allLines) {
-                val dash = line.indexOf('-')
-                if (dash <= 0) continue
-                val start = line.substring(0, dash).trim().toLongOrNull(16) ?: continue
-                if (firstMatch == 0L) firstMatch = start
-                if (!line.contains(" r") || !line.contains("p ")) continue
-                val magic = nativeReadInt(pid, start)
-                if (magic == 0x464C457F && !elfCands.contains(start)) {
-                    elfCands.add(start)
-                }
-            }
-            for (cand in elfCands) {
-                if (nativeReadLong(pid, cand + GAME_FACADE) > 0x10000000L) return cand
-                if (nativeReadLong(pid, cand + GAME_FACADE_ALT) > 0x10000000L) return cand
-            }
-            if (elfCands.isNotEmpty()) return elfCands[0]
-            firstMatch
-        } catch (_: Exception) {
-            0L
-        }
     }
 
     fun readAsciiName(bb: ByteBuffer, offset: Int, maxLen: Int): String {
@@ -484,31 +462,47 @@ object NativeEngine {
                     } catch (_: Exception) {
                     }
                 }
+                val pkgList = targetPackages.joinToString(" ")
                 val v4Rules = v4.joinToString("\n") { "iptables -A GOOGLE_SHIELD -d $it -j DROP 2>/dev/null" }
                 val v6Rules = v6.joinToString("\n") { "ip6tables -A GOOGLE_SHIELD -d $it -j DROP 2>/dev/null" }
                 """
-                UID=$(awk '/^com\.dts\.freefiremax[[:space:]]/{print ${'$'}2; exit}' /data/system/packages.list)
-                [ -z "${'$'}UID" ] && UID=$(stat -c %u /data/data/com.dts.freefiremax 2>/dev/null)
-                [ -z "${'$'}UID" ] && exit 1
-                iptables -D OUTPUT -m owner --uid-owner "${'$'}UID" -j GOOGLE_SHIELD 2>/dev/null || true
+                UIDS=""
+                for PKG in $pkgList; do
+                    U=$(awk -v p="${'$'}PKG" '${'$'}1==p{print ${'$'}2; exit}' /data/system/packages.list 2>/dev/null)
+                    [ -z "${'$'}U" ] && U=$(stat -c %u "/data/data/${'$'}PKG" 2>/dev/null)
+                    [ -n "${'$'}U" ] && UIDS="${'$'}UIDS ${'$'}U"
+                done
+                UIDS=$(echo "${'$'}UIDS" | tr ' ' '\n' | grep -E '^[0-9]+$' | sort -u)
+                [ -z "${'$'}UIDS" ] && exit 1
+                for U in ${'$'}UIDS; do
+                    while iptables -D OUTPUT -m owner --uid-owner "${'$'}U" -j GOOGLE_SHIELD 2>/dev/null; do :; done
+                    while ip6tables -D OUTPUT -m owner --uid-owner "${'$'}U" -j GOOGLE_SHIELD 2>/dev/null; do :; done
+                done
                 iptables -N GOOGLE_SHIELD 2>/dev/null || true
                 iptables -F GOOGLE_SHIELD
                 iptables -A GOOGLE_SHIELD -d 122.11.128.69 -p tcp --dport 2205 -j DROP 2>/dev/null
                 $v4Rules
                 iptables -A GOOGLE_SHIELD -j RETURN
-                iptables -I OUTPUT 1 -m owner --uid-owner "${'$'}UID" -j GOOGLE_SHIELD
-                ip6tables -D OUTPUT -m owner --uid-owner "${'$'}UID" -j GOOGLE_SHIELD 2>/dev/null || true
                 ip6tables -N GOOGLE_SHIELD 2>/dev/null || true
                 ip6tables -F GOOGLE_SHIELD
                 $v6Rules
                 ip6tables -A GOOGLE_SHIELD -j RETURN
-                ip6tables -I OUTPUT 1 -m owner --uid-owner "${'$'}UID" -j GOOGLE_SHIELD 2>/dev/null || true
+                for U in ${'$'}UIDS; do
+                    iptables -I OUTPUT 1 -m owner --uid-owner "${'$'}U" -j GOOGLE_SHIELD
+                    ip6tables -I OUTPUT 1 -m owner --uid-owner "${'$'}U" -j GOOGLE_SHIELD 2>/dev/null || true
+                done
                 """.trimIndent()
             } else {
+                val pkgList = targetPackages.joinToString(" ")
                 """
-                UID=$(awk '/^com\.dts\.freefiremax[[:space:]]/{print ${'$'}2; exit}' /data/system/packages.list)
-                [ -n "${'$'}UID" ] && iptables -D OUTPUT -m owner --uid-owner "${'$'}UID" -j GOOGLE_SHIELD 2>/dev/null || true
-                [ -n "${'$'}UID" ] && ip6tables -D OUTPUT -m owner --uid-owner "${'$'}UID" -j GOOGLE_SHIELD 2>/dev/null || true
+                for PKG in $pkgList; do
+                    U=$(awk -v p="${'$'}PKG" '${'$'}1==p{print ${'$'}2; exit}' /data/system/packages.list 2>/dev/null)
+                    [ -z "${'$'}U" ] && U=$(stat -c %u "/data/data/${'$'}PKG" 2>/dev/null)
+                    if [ -n "${'$'}U" ]; then
+                        while iptables -D OUTPUT -m owner --uid-owner "${'$'}U" -j GOOGLE_SHIELD 2>/dev/null; do :; done
+                        while ip6tables -D OUTPUT -m owner --uid-owner "${'$'}U" -j GOOGLE_SHIELD 2>/dev/null; do :; done
+                    fi
+                done
                 iptables -F GOOGLE_SHIELD 2>/dev/null || true
                 iptables -X GOOGLE_SHIELD 2>/dev/null || true
                 ip6tables -F GOOGLE_SHIELD 2>/dev/null || true

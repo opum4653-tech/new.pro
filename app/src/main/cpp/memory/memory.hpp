@@ -2,7 +2,8 @@
 // ============================================================================
 // UNIVERSAL ROOT MEMORY CLIENT (ALL ROOT PHONES: Magisk / KernelSU / APatch)
 // Supports ARM64 TBI/Scudo tagged pointers via canonical VA untagging
-// Primary: process_vm_readv/writev (matching STORM_MODS/pewpew) with /proc/<pid>/mem fallback
+// Primary: process_vm_readv/writev with /proc/<pid>/mem fallback
+// Supports strict isolated per-package detection (FFMAX vs FFMAX India)
 // ============================================================================
 #include <cerrno>
 #include <cstddef>
@@ -83,6 +84,24 @@ private:
         return false;
     }
 
+    bool validate_facade_offset(int pid, uint64_t base, uint64_t fOff, uint64_t p2Off, bool requireBaseGame) {
+        if (fOff == 0) return false;
+        uint64_t dc = rpm<uint64_t>(pid, base + fOff);
+        if (!is_valid_ptr(dc)) return false;
+
+        uint64_t cands[2] = { dc, rpm<uint64_t>(pid, dc) };
+        for (uint64_t gf : cands) {
+            if (!is_valid_ptr(gf)) continue;
+            uint64_t sf = rpm<uint64_t>(pid, gf + p2Off);
+            if (!is_valid_ptr(sf)) continue;
+            if (!requireBaseGame) return true;
+            uint64_t bg0 = rpm<uint64_t>(pid, sf);
+            uint64_t bg8 = rpm<uint64_t>(pid, sf + 0x8ULL);
+            if (is_valid_ptr(bg0) || is_valid_ptr(bg8)) return true;
+        }
+        return false;
+    }
+
 public:
     UniversalMemClient() : m_memFd(-1), m_attachedPid(-1), m_openFailed(false) {}
 
@@ -101,6 +120,54 @@ public:
             return true;
         }
         return rootOut;
+    }
+
+    GameVariant verify_pid_variant(int pid) {
+        if (pid <= 0) return VARIANT_NONE;
+        char cmdPath[64];
+        snprintf(cmdPath, sizeof(cmdPath), "/proc/%d/cmdline", pid);
+        int fd = open(cmdPath, O_RDONLY | O_CLOEXEC);
+        if (fd < 0) return VARIANT_NONE;
+
+        char cmdline[256];
+        ssize_t n = read(fd, cmdline, sizeof(cmdline) - 1);
+        close(fd);
+        if (n <= 0) return VARIANT_NONE;
+        cmdline[n] = '\0';
+
+        if (strcmp(cmdline, Offsets::kProfileFFMax.packageName) == 0) {
+            return VARIANT_FFMAX;
+        }
+        if (strcmp(cmdline, Offsets::kProfileFFMaxIndia.packageName) == 0) {
+            return VARIANT_FFI;
+        }
+        return VARIANT_NONE;
+    }
+
+    int detect_game_pid(GameVariant& outVariant) {
+        outVariant = VARIANT_NONE;
+        DIR* dir = opendir("/proc");
+        if (!dir) return -1;
+
+        struct dirent* entry;
+        int foundPid = -1;
+
+        while ((entry = readdir(dir)) != nullptr) {
+            if (entry->d_type != DT_DIR && entry->d_type != DT_UNKNOWN) continue;
+
+            char* endPtr = nullptr;
+            long pid = strtol(entry->d_name, &endPtr, 10);
+            if (*endPtr != '\0' || pid <= 0) continue;
+
+            GameVariant v = verify_pid_variant(static_cast<int>(pid));
+            if (v != VARIANT_NONE) {
+                foundPid = static_cast<int>(pid);
+                outVariant = v;
+                break;
+            }
+        }
+        closedir(dir);
+        return foundPid;
     }
 
     int get_pid_kpm(const char* pkg) {
@@ -139,7 +206,68 @@ public:
         return foundPid;
     }
 
-    uint64_t get_module_base(int pid, const char* modName) {
+    // Decodes GameFacade_TypeInfo BSS offset from verified method RVAs via ARM64 ADRP + LDR / ADD
+    uint64_t resolve_facade_dynamic(int pid, uint64_t base, const Offsets::OffsetProfile& prof, bool requireBaseGame) {
+        if (pid <= 0 || base == 0) return 0;
+
+        for (uint64_t rva : prof.facadeMethodRvas) {
+            if (rva == 0) continue;
+            uint32_t insns[24]{};
+            if (!read_mem(pid, base + rva, insns, sizeof(insns))) continue;
+
+            for (int i = 0; i < 20; ++i) {
+                uint32_t insn1 = insns[i];
+                if ((insn1 & 0x9F000000U) != 0x90000000U) continue; // ADRP Xd, #imm
+                int rd = static_cast<int>(insn1 & 0x1FU);
+                if (rd == 31) continue;
+
+                uint64_t immlo = (insn1 >> 29) & 0x3ULL;
+                uint64_t immhi = (insn1 >> 5) & 0x7FFFFULL;
+                int64_t  imm   = static_cast<int64_t>((immhi << 2) | immlo);
+                if (imm & (1LL << 20)) imm |= ~0x1FFFFFLL;
+
+                uint64_t pc   = base + rva + static_cast<uint64_t>(i) * 4ULL;
+                int64_t  page = static_cast<int64_t>(pc & ~0xFFFULL) + (imm << 12);
+
+                for (int j = i + 1; j < i + 6 && j < 24; ++j) {
+                    uint32_t insn2 = insns[j];
+                    uint64_t targetAddr = 0;
+
+                    if ((insn2 & 0xFFC00000U) == 0xF9400000U) { // LDR Xt, [Xn, #imm12*8]
+                        int rn = static_cast<int>((insn2 >> 5) & 0x1FU);
+                        if (rn == rd) {
+                            uint64_t imm12 = ((insn2 >> 10) & 0xFFFULL) << 3;
+                            targetAddr = static_cast<uint64_t>(page) + imm12;
+                        }
+                    } else if ((insn2 & 0xFF800000U) == 0x91000000U) { // ADD Xd, Xn, #imm12
+                        int rn = static_cast<int>((insn2 >> 5) & 0x1FU);
+                        if (rn == rd) {
+                            uint64_t imm12 = (insn2 >> 10) & 0xFFFULL;
+                            if (insn2 & (1U << 22)) imm12 <<= 12;
+                            targetAddr = static_cast<uint64_t>(page) + imm12;
+                        }
+                    }
+
+                    if (targetAddr > base) {
+                        uint64_t off = targetAddr - base;
+                        if (off >= 0x100000ULL && off <= 0x20000000ULL) {
+                            if (validate_facade_offset(pid, base, off, prof.gameFacadeP2, requireBaseGame)) {
+                                return off;
+                            }
+                        }
+                    }
+
+                    // Stop tracking this ADRP register once overwritten by another instruction
+                    if (static_cast<int>(insn2 & 0x1FU) == rd) {
+                        break;
+                    }
+                }
+            }
+        }
+        return 0;
+    }
+
+    uint64_t get_module_base(int pid, const char* modName, const Offsets::OffsetProfile* prof = nullptr) {
         if (pid <= 0 || !modName || !modName[0]) return 0;
         char mapsPath[64];
         snprintf(mapsPath, sizeof(mapsPath), "/proc/%d/maps", pid);
@@ -180,28 +308,32 @@ public:
 
         auto pick_best = [&](const uint64_t* cands, int count) -> uint64_t {
             if (count <= 0) return 0;
-            const uintptr_t fOffs[2] = { Offsets::Base::GameFacade, Offsets::Base::GameFacade_Alt };
+            const Offsets::OffsetProfile* p = prof ? prof : &Offsets::kProfileFFMax;
 
-            // Pass 1: Verify full GameFacade -> StaticFields chain (eliminates decoy/uninitialized ELFs)
+            // Only validate using offsets/RVAs belonging to the active package profile
+            if (p->facadeMethodRvas[0] != 0) {
+                for (int i = 0; i < count; ++i) {
+                    if (resolve_facade_dynamic(pid, cands[i], *p, true) != 0) return cands[i];
+                }
+                for (int i = 0; i < count; ++i) {
+                    if (resolve_facade_dynamic(pid, cands[i], *p, false) != 0) return cands[i];
+                }
+                return 0;
+            }
+
+            const uintptr_t fOffs[2] = { p->gameFacade, p->gameFacadeAlt };
             for (int i = 0; i < count; ++i) {
                 for (uintptr_t fOff : fOffs) {
-                    uint64_t dc = rpm<uint64_t>(pid, cands[i] + fOff);
-                    if (!is_valid_ptr(dc)) continue;
-                    uint64_t sf1 = rpm<uint64_t>(pid, dc + Offsets::Base::GameFacade_P2);
-                    if (is_valid_ptr(sf1)) return cands[i];
-                    uint64_t gf = rpm<uint64_t>(pid, dc);
-                    if (is_valid_ptr(gf)) {
-                        uint64_t sf2 = rpm<uint64_t>(pid, gf + Offsets::Base::GameFacade_P2);
-                        if (is_valid_ptr(sf2)) return cands[i];
+                    if (validate_facade_offset(pid, cands[i], fOff, p->gameFacadeP2, false)) {
+                        return cands[i];
                     }
                 }
             }
-
-            // Pass 2: Early game boot before StaticFields populated
             for (int i = 0; i < count; ++i) {
                 for (uintptr_t fOff : fOffs) {
-                    uint64_t dc = rpm<uint64_t>(pid, cands[i] + fOff);
-                    if (is_valid_ptr(dc)) return cands[i];
+                    if (fOff != 0 && is_valid_ptr(rpm<uint64_t>(pid, cands[i] + fOff))) {
+                        return cands[i];
+                    }
                 }
             }
             return 0;
@@ -220,7 +352,7 @@ public:
             return false;
         }
 
-        // Tier 1: process_vm_readv (zero open fd footprint, matches STORM_MODS/pewpew)
+        // Tier 1: process_vm_readv (zero open fd footprint)
         if (sizeof(uintptr_t) >= 8 || addr <= 0xFFFFFFFFULL) {
             struct iovec localIov { buf, size };
             struct iovec remoteIov { reinterpret_cast<void*>(static_cast<uintptr_t>(addr)), size };
