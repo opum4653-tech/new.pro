@@ -3,6 +3,7 @@
 // ZERO-WRITE VIRTUAL TOUCH AIMBOT (/dev/uinput)
 // Controls screen center smoothly onto target head without writing game memory
 // ============================================================================
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdint>
@@ -22,6 +23,7 @@ private:
     float m_curX = 0.0f;
     float m_curY = 0.0f;
     int32_t m_trackId = 100;
+    static constexpr int32_t VIRTUAL_SLOT = 5;
 
     void emit(uint16_t type, uint16_t code, int32_t value) {
         if (m_fd < 0) return;
@@ -42,8 +44,8 @@ private:
     }
 
     void reset_anchor() {
-        m_curX = m_w * 0.72f;
-        m_curY = m_h * 0.48f;
+        m_curX = m_w * 0.62f;
+        m_curY = m_h * 0.35f;
     }
 
 public:
@@ -73,7 +75,7 @@ public:
         ioctl(m_fd, UI_SET_ABSBIT, ABS_MT_POSITION_X);
         ioctl(m_fd, UI_SET_ABSBIT, ABS_MT_POSITION_Y);
 
-        setup_abs(ABS_MT_SLOT, 0, 1);
+        setup_abs(ABS_MT_SLOT, 0, 9);
         setup_abs(ABS_MT_TRACKING_ID, 0, 65535);
         setup_abs(ABS_MT_POSITION_X, 0, w - 1);
         setup_abs(ABS_MT_POSITION_Y, 0, h - 1);
@@ -92,7 +94,7 @@ public:
             uidev.id.vendor  = 0x18D1;
             uidev.id.product = 0x4EE0;
             uidev.absmin[ABS_MT_SLOT]        = 0;
-            uidev.absmax[ABS_MT_SLOT]        = 1;
+            uidev.absmax[ABS_MT_SLOT]        = 9;
             uidev.absmin[ABS_MT_TRACKING_ID] = 0;
             uidev.absmax[ABS_MT_TRACKING_ID] = 65535;
             uidev.absmin[ABS_MT_POSITION_X]  = 0;
@@ -122,7 +124,7 @@ public:
 
     void release() {
         if (m_fd < 0 || !m_touchDown) return;
-        emit(EV_ABS, ABS_MT_SLOT, 0);
+        emit(EV_ABS, ABS_MT_SLOT, VIRTUAL_SLOT);
         emit(EV_ABS, ABS_MT_TRACKING_ID, -1);
         emit(EV_KEY, BTN_TOUCH, 0);
         emit(EV_SYN, SYN_REPORT, 0);
@@ -143,7 +145,7 @@ public:
             reset_anchor();
             m_trackId = (m_trackId + 1) & 0x7FFF;
             if (m_trackId < 10) m_trackId = 10;
-            emit(EV_ABS, ABS_MT_SLOT, 0);
+            emit(EV_ABS, ABS_MT_SLOT, VIRTUAL_SLOT);
             emit(EV_ABS, ABS_MT_TRACKING_ID, m_trackId);
             emit(EV_ABS, ABS_MT_POSITION_X, static_cast<int32_t>(m_curX));
             emit(EV_ABS, ABS_MT_POSITION_Y, static_cast<int32_t>(m_curY));
@@ -152,9 +154,9 @@ public:
             m_touchDown = true;
         }
 
-        m_curX += dx;
-        m_curY += dy;
-        emit(EV_ABS, ABS_MT_SLOT, 0);
+        m_curX = std::clamp(m_curX + dx, 0.0f, static_cast<float>(m_w - 1));
+        m_curY = std::clamp(m_curY + dy, 0.0f, static_cast<float>(m_h - 1));
+        emit(EV_ABS, ABS_MT_SLOT, VIRTUAL_SLOT);
         emit(EV_ABS, ABS_MT_POSITION_X, static_cast<int32_t>(m_curX));
         emit(EV_ABS, ABS_MT_POSITION_Y, static_cast<int32_t>(m_curY));
         emit(EV_SYN, SYN_REPORT, 0);
