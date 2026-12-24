@@ -87,27 +87,27 @@ namespace Offsets {
         /* .tag                 = */ "FFMAX",
         /* .packageName         = */ "com.dts.freefiremax",
 
-        /* .gameFacade          = */ 0xAD68E18,
-        /* .gameFacadeAlt       = */ 0xAD6DC18,
+        /* .gameFacade          = */ 0xAACF380,
+        /* .gameFacadeAlt       = */ 0xAACF380,
         /* .facadeMethodRvas    = */ { 0, 0, 0 },
         /* .gameFacadeP2        = */ 0xB8,
 
         /* .baseGameMatch       = */ 0x90,
         /* .matchIsRunning      = */ 0xCC,
-        /* .matchPlayerDict     = */ 0xC0,
+        /* .matchPlayerDict     = */ 0xC8,
         /* .matchLocalPlayer    = */ 0xD8,
         /* .cameraBase          = */ 0xD8,
 
-        /* .playerRotation      = */ 0x61C,
-        /* .playerHeadTF        = */ 0x6A8,
-        /* .playerFootTF        = */ 0x6F0,
-        /* .playerCamera        = */ 0x698,
-        /* .playerIsFiring      = */ 0x850,
+        /* .playerRotation      = */ 0x694,
+        /* .playerHeadTF        = */ 0x728,
+        /* .playerFootTF        = */ 0x750,
+        /* .playerCamera        = */ 0x718,
+        /* .playerIsFiring      = */ 0x8D0,
         /* .playerHP            = */ 0x70,
         /* .playerIsDead        = */ 0x7C,
-        /* .playerAvatar        = */ 0x778,
-        /* .playerIsBot         = */ 0x4A8,
-        /* .playerName          = */ 0x498,
+        /* .playerAvatar        = */ 0x7F8,
+        /* .playerIsBot         = */ 0x520,
+        /* .playerName          = */ 0x510,
         /* .playerNameAlt       = */ 0,
         /* .playerWeapon        = */ 0x608,
 
@@ -120,11 +120,11 @@ namespace Offsets {
 
         /* .weaponIsSight       = */ 0x8A0,
         /* .avatarUma           = */ 0x138,
-        /* .umaVisible          = */ 0x101,
+        /* .umaVisible          = */ 0x109,
         /* .umaData             = */ 0x28,
         /* .umaDataTeammate     = */ 0x81,
-        /* .cameraFollow        = */ 0x20,
-        /* .cameraFollowAlt     = */ 0x30
+        /* .cameraFollow        = */ 0x30,
+        /* .cameraFollowAlt     = */ 0x20
     };
 
     // Profile 2: Free Fire MAX India (com.garena.game.ffi) — verified from NINMODS_DUMP\dump.cs
