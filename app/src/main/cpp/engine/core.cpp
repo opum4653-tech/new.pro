@@ -521,7 +521,8 @@ static void run_native_aim(int pid, const Offsets::OffsetProfile& prof, SharedFr
         lastTouchMs = tNow;
     } else {
         g_touchAim.release();
-        if (!f.localFiring) return; // Event-based: only write while firing
+        bool writeActive = f.localFiring || (trig == 2 && f.localSighted);
+        if (!writeActive) return; // Event-based: only write while firing (or scoping if Scope trigger)
         static uint64_t lastWriteMs = 0;
         uint64_t tNow = now_ms();
         if (tNow - lastWriteMs < 16) return; // ~60Hz human cadence
@@ -602,7 +603,7 @@ static void scraper_loop() {
         if (aimOn && aimSafe) {
             int swPre = g_hub.cfg.screenW.load(std::memory_order_relaxed);
             int shPre = g_hub.cfg.screenH.load(std::memory_order_relaxed);
-            if (swPre > 0 && shPre > 0 && !g_touchAim.valid()) {
+            if (swPre > 0 && shPre > 0) {
                 g_touchAim.init(swPre, shPre);
             }
         } else if (g_touchAim.valid()) {

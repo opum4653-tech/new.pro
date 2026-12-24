@@ -261,9 +261,8 @@ public:
 
         if (m_down && (nx < L || nx > R || ny < T || ny > B)) {
             if (nowMs() - m_lastAnchorMs >= RECENTER_COOLDOWN_MS) {
-                release();                  // m_x/m_y snap back to the anchor
-                nx = m_x + vx;              // replay this frame's delta from there
-                ny = m_y + vy;
+                release();                  // Lift finger cleanly; next tick touches down at anchor
+                return;
             } else {
                 nx = std::clamp(nx, L, R);  // no second lift inside the cooldown
                 ny = std::clamp(ny, T, B);
@@ -274,7 +273,8 @@ public:
         ny = std::clamp(ny, 1.0f, static_cast<float>(m_h - 2));
 
         if (!m_down) {
-            if (!beginTouch()) return;      // lands on the anchor
+            beginTouch();                   // Land on anchor first; next tick moves with clean dt
+            return;
         }
         moveTo(nx, ny);
     }

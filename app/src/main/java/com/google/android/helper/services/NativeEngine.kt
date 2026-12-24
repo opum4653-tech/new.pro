@@ -138,7 +138,7 @@ object NativeEngine {
     private fun launchBinaryAsRoot(binPath: String, shmPath: String): Boolean {
         var exitCode = -1
         try {
-            val cmd = "chmod 755 $binPath 2>/dev/null; $binPath $shmPath </dev/null >/dev/null 2>&1 &"
+            val cmd = "chmod 700 $binPath 2>/dev/null; $binPath $shmPath </dev/null >/dev/null 2>&1 &"
             exitCode = execSu(cmd, 10)
         } catch (t: Throwable) {
             AutoLogger.log("SU_EXEC_ERR bin=$binPath err=${t.message}")

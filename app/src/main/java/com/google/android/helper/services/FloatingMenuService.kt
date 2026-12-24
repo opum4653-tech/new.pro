@@ -128,7 +128,7 @@ class FloatingMenuService : Service() {
         if (engineStarted) {
             try { NativeEngine.stop() } catch (_: Throwable) {}
         }
-        if (ModConfig.logShieldActive) {
+        if (ModConfig.logShieldActive || ModConfig.logShieldEnabled) {
             Thread { NativeEngine.applyLogShield(false) }.start()
         }
         if (::espView.isInitialized) removeViewSafe(espView)
@@ -634,7 +634,9 @@ class FloatingMenuService : Service() {
                 ModConfig.physWalk = (kpmBits and 2) != 0 || serviceAlive
                 if (ok) {
                     if (ModConfig.logShieldEnabled) {
-                        ModConfig.logShieldActive = NativeEngine.applyLogShield(true)
+                        Thread {
+                            ModConfig.logShieldActive = NativeEngine.applyLogShield(true)
+                        }.start()
                     }
                     Thread.sleep(300)
                 }
