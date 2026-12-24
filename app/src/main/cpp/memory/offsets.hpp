@@ -62,6 +62,8 @@ namespace Offsets {
         uintptr_t   playerName;
         uintptr_t   playerNameAlt;
         uintptr_t   playerWeapon;
+        uintptr_t   playerAimInfo;
+        uintptr_t   aimInfoDirection;
 
         // Knocked state paths (only fields belonging to the active binary are non-zero)
         uintptr_t   playerPhyXData;
@@ -110,6 +112,8 @@ namespace Offsets {
         /* .playerName          = */ 0x510,
         /* .playerNameAlt       = */ 0,
         /* .playerWeapon        = */ 0x608,
+        /* .playerAimInfo       = */ 0xF28,
+        /* .aimInfoDirection    = */ 0x40,
 
         /* .playerPhyXData      = */ 0x1D60,
         /* .playerPhyXMaybeDead = */ 0x20,
@@ -156,6 +160,8 @@ namespace Offsets {
         /* .playerName          = */ 0x490,      // Player.BDHGDLFDHAL (NickName)
         /* .playerNameAlt       = */ 0x498,      // Player.OriginalNickName fallback
         /* .playerWeapon        = */ 0x600,      // Player.ActiveUISightingWeapon
+        /* .playerAimInfo       = */ 0,
+        /* .aimInfoDirection    = */ 0,
 
         /* .playerPhyXData      = */ 0,          // 0x1D60 is a Single on FFI — do not read PhyXData
         /* .playerPhyXMaybeDead = */ 0,

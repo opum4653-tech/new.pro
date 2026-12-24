@@ -516,6 +516,33 @@ static void run_native_aim(int pid, const Offsets::OffsetProfile& prof, SharedFr
         lastTouchMs = tNow;
     } else {
         g_touchAim.release();
+        if (!f.localFiring) return; // Event-based: only write while firing
+        static uint64_t lastWriteMs = 0;
+        uint64_t tNow = now_ms();
+        if (tNow - lastWriteMs < 12) return; // Rate-limit heap writes (~80Hz max)
+        lastWriteMs = tNow;
+
+        if (prof.playerAimInfo != 0 && prof.aimInfoDirection != 0) {
+            uint64_t aimInfo = g_kpm.rpm<uint64_t>(pid, f.localPlayer + prof.playerAimInfo);
+            if (is_valid_ptr(aimInfo)) {
+                float dx = tx - f.camPos[0];
+                float dy = ty - f.camPos[1];
+                float dz = tz - f.camPos[2];
+                float len = std::sqrt(dx * dx + dy * dy + dz * dz);
+                if (len > 1e-4f) {
+                    float newDir[3] = { dx / len, dy / len, dz / len };
+                    float origDir[3] = { 0.0f, 0.0f, 0.0f };
+                    uint64_t dirAddr = aimInfo + prof.aimInfoDirection;
+                    if (g_kpm.read_mem(pid, dirAddr, origDir, sizeof(origDir))) {
+                        g_kpm.write_mem(pid, dirAddr, newDir, sizeof(newDir));
+                        usleep(800);
+                        g_kpm.write_mem(pid, dirAddr, origDir, sizeof(origDir));
+                    }
+                    return;
+                }
+            }
+        }
+
         float targetQ[4], nextQ[4];
         if (!look_rotation(tx - f.camPos[0], ty - f.camPos[1], tz - f.camPos[2], targetQ)) return;
         if (!slerp_clamped(f.curRot, targetQ, smooth, 0.35f, nextQ)) return;
