@@ -50,6 +50,7 @@ class UniversalMemClient {
 private:
     int  m_memFd = -1;
     int  m_attachedPid = -1;
+    bool m_memFdWritable = false;
     bool m_openFailed = false;
 
     void closeHandle() {
@@ -58,13 +59,14 @@ private:
             m_memFd = -1;
         }
         m_attachedPid = -1;
+        m_memFdWritable = false;
         m_openFailed = false;
     }
 
     bool ensureMemFd(int pid, bool needWrite) {
         if (pid <= 0) return false;
-        if (pid == m_attachedPid && m_memFd >= 0) return true;
-        if (pid == m_attachedPid && m_openFailed) return false;
+        if (pid == m_attachedPid && m_memFd >= 0 && (!needWrite || m_memFdWritable)) return true;
+        if (pid == m_attachedPid && m_openFailed && !needWrite) return false;
 
         closeHandle();
         m_attachedPid = pid;
@@ -72,12 +74,18 @@ private:
         char path[64];
         snprintf(path, sizeof(path), "/proc/%d/mem", pid);
 
-        m_memFd = open(path, O_RDWR | O_LARGEFILE | O_CLOEXEC);
-        if (m_memFd >= 0) return true;
-
-        if (!needWrite) {
+        if (needWrite) {
+            m_memFd = open(path, O_RDWR | O_LARGEFILE | O_CLOEXEC);
+            if (m_memFd >= 0) {
+                m_memFdWritable = true;
+                return true;
+            }
+        } else {
             m_memFd = open(path, O_RDONLY | O_LARGEFILE | O_CLOEXEC);
-            if (m_memFd >= 0) return true;
+            if (m_memFd >= 0) {
+                m_memFdWritable = false;
+                return true;
+            }
         }
 
         m_openFailed = true;
@@ -103,7 +111,7 @@ private:
     }
 
 public:
-    UniversalMemClient() : m_memFd(-1), m_attachedPid(-1), m_openFailed(false) {}
+    UniversalMemClient() : m_memFd(-1), m_attachedPid(-1), m_memFdWritable(false), m_openFailed(false) {}
 
     ~UniversalMemClient() {
         closeHandle();

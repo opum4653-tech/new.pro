@@ -190,8 +190,8 @@ object NativeEngine {
                 } catch (_: Exception) {}
             }
 
-            serviceFile.setExecutable(true, false)
-            serviceFile.setReadable(true, false)
+            serviceFile.setExecutable(true, true)
+            serviceFile.setReadable(true, true)
 
             val shmPath = shmFile.absolutePath
             if (launchBinaryAsRoot(serviceFile.absolutePath, shmPath)) {
@@ -370,7 +370,7 @@ object NativeEngine {
                     break
                 }
             }
-        }, "new-target-watcher").apply {
+        }, "DisplayObserver").apply {
             isDaemon = true
             start()
         }

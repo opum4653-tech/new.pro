@@ -115,11 +115,11 @@ inline SharedHub* get_hub(const char* customShmPath = nullptr) {
 
     const char* shmPath = (customShmPath && customShmPath[0]) ? customShmPath : GOOGLE_SHM_PATH;
     if (!customShmPath || !customShmPath[0]) {
-        mkdir(GOOGLE_DIR_PATH, 0777);
-        chmod(GOOGLE_DIR_PATH, 0777);
+        mkdir(GOOGLE_DIR_PATH, 0700);
+        chmod(GOOGLE_DIR_PATH, 0700);
     }
 
-    int fd = open(shmPath, O_RDWR | O_CREAT, 0666);
+    int fd = open(shmPath, O_RDWR | O_CREAT, 0600);
     if (fd < 0) {
         return &s_fallbackHub;
     }
@@ -131,7 +131,9 @@ inline SharedHub* get_hub(const char* customShmPath = nullptr) {
             return &s_fallbackHub;
         }
     }
-    fchmod(fd, 0666);
+    if (!customShmPath || !customShmPath[0]) {
+        fchmod(fd, 0600);
+    }
 
     void* ptr = mmap(nullptr, sizeof(SharedHub), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     close(fd);

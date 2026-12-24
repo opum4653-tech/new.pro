@@ -36,9 +36,9 @@ object ModConfig {
     @Volatile var aimIgnoreBots    = false
     @Volatile var aimMaxDist       = 200f
 
-    // System (all OFF by default on fresh install)
-    @Volatile var streamerMode     = false
-    @Volatile var logShieldEnabled = false
+    // System
+    @Volatile var streamerMode     = true
+    @Volatile var logShieldEnabled = true
 
     // Live Telemetry
     @Volatile var kpmActive       = false
@@ -79,8 +79,8 @@ object ModConfig {
             aimIgnoreBots    = sp.getBoolean("aimIgnoreBots", false)
             aimMaxDist       = sp.getFloat("aimMaxDist", 200f)
 
-            streamerMode     = sp.getBoolean("streamerMode", false)
-            logShieldEnabled = sp.getBoolean("logShieldEnabled", false)
+            streamerMode     = sp.getBoolean("streamerMode", true)
+            logShieldEnabled = sp.getBoolean("logShieldEnabled", true)
             loaded = true
         }
     }

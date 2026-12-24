@@ -120,6 +120,7 @@ private:
         emit(EV_ABS, ABS_MT_SLOT, SLOT);
         emit(EV_ABS, ABS_MT_POSITION_X, static_cast<int32_t>(std::lround(x)));
         emit(EV_ABS, ABS_MT_POSITION_Y, static_cast<int32_t>(std::lround(y)));
+        emit(EV_ABS, ABS_MT_TOUCH_MAJOR, 10 + static_cast<int32_t>((m_tid + std::lround(x)) & 3));
         if (!emit(EV_SYN, SYN_REPORT, 0)) return false;
         m_x = x;               // only commit when the event really landed
         m_y = y;
@@ -134,6 +135,7 @@ private:
         emit(EV_ABS, ABS_MT_TRACKING_ID, m_tid);
         emit(EV_ABS, ABS_MT_POSITION_X, static_cast<int32_t>(std::lround(m_x)));
         emit(EV_ABS, ABS_MT_POSITION_Y, static_cast<int32_t>(std::lround(m_y)));
+        emit(EV_ABS, ABS_MT_TOUCH_MAJOR, 10 + (m_tid % 5));
         emit(EV_ABS, ABS_MT_PRESSURE, 52 + (m_tid % 17));
         emit(EV_KEY, BTN_TOUCH, 1);
         if (!emit(EV_SYN, SYN_REPORT, 0)) return false;
@@ -169,6 +171,7 @@ public:
         bits &= ioctl(m_fd, UI_SET_ABSBIT, ABS_MT_TRACKING_ID) == 0;
         bits &= ioctl(m_fd, UI_SET_ABSBIT, ABS_MT_POSITION_X) == 0;
         bits &= ioctl(m_fd, UI_SET_ABSBIT, ABS_MT_POSITION_Y) == 0;
+        bits &= ioctl(m_fd, UI_SET_ABSBIT, ABS_MT_TOUCH_MAJOR) == 0;
         bits &= ioctl(m_fd, UI_SET_ABSBIT, ABS_MT_PRESSURE) == 0;
         if (!bits) { closeDev(); return false; }
 
@@ -181,6 +184,7 @@ public:
         absOk &= setup_abs(ABS_MT_TRACKING_ID, 0, 0xFFFF);
         absOk &= setup_abs(ABS_MT_POSITION_X, 0, m_w - 1);
         absOk &= setup_abs(ABS_MT_POSITION_Y, 0, m_h - 1);
+        absOk &= setup_abs(ABS_MT_TOUCH_MAJOR, 0, 255);
         absOk &= setup_abs(ABS_MT_PRESSURE, 0, 255);
 
         bool devOk = false;
@@ -188,8 +192,8 @@ public:
         if (absOk) {
             struct uinput_setup us{};
             us.id.bustype = BUS_I2C;
-            us.id.vendor  = 0x0001;
-            us.id.product = 0x0001;
+            us.id.vendor  = 0x2808;
+            us.id.product = 0x0102;
             us.id.version = 1;
             std::snprintf(us.name, sizeof(us.name), "%s", DEV_NAME);
             devOk = ioctl(m_fd, UI_DEV_SETUP, &us) == 0;
@@ -200,13 +204,14 @@ public:
             struct uinput_user_dev ud{};
             std::snprintf(ud.name, sizeof(ud.name), "%s", DEV_NAME);
             ud.id.bustype = BUS_I2C;
-            ud.id.vendor  = 0x0001;
-            ud.id.product = 0x0001;
+            ud.id.vendor  = 0x2808;
+            ud.id.product = 0x0102;
             ud.id.version = 1;
             ud.absmin[ABS_MT_SLOT]        = 0;  ud.absmax[ABS_MT_SLOT]        = 9;
             ud.absmin[ABS_MT_TRACKING_ID] = 0;  ud.absmax[ABS_MT_TRACKING_ID] = 0xFFFF;
             ud.absmin[ABS_MT_POSITION_X]  = 0;  ud.absmax[ABS_MT_POSITION_X]  = m_w - 1;
             ud.absmin[ABS_MT_POSITION_Y]  = 0;  ud.absmax[ABS_MT_POSITION_Y]  = m_h - 1;
+            ud.absmin[ABS_MT_TOUCH_MAJOR] = 0;  ud.absmax[ABS_MT_TOUCH_MAJOR] = 255;
             ud.absmin[ABS_MT_PRESSURE]    = 0;  ud.absmax[ABS_MT_PRESSURE]    = 255;
             devOk = ::write(m_fd, &ud, sizeof(ud)) == static_cast<ssize_t>(sizeof(ud));
         }
@@ -278,6 +283,7 @@ public:
         if (m_fd < 0 || !m_down) return;
         emit(EV_ABS, ABS_MT_SLOT, SLOT);
         emit(EV_ABS, ABS_MT_TRACKING_ID, -1);
+        emit(EV_ABS, ABS_MT_TOUCH_MAJOR, 0);
         emit(EV_ABS, ABS_MT_PRESSURE, 0);
         emit(EV_KEY, BTN_TOUCH, 0);
         emit(EV_SYN, SYN_REPORT, 0);

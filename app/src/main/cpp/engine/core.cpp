@@ -431,9 +431,6 @@ static void run_native_aim(int pid, const Offsets::OffsetProfile& prof, SharedFr
         g_touchAim.release();
         return;
     }
-    if (!g_touchAim.init(sw, sh)) {
-        return;
-    }
 
     float cx = sw * 0.5f, cy = sh * 0.5f;
     float maxFov = g_hub.cfg.aimFov.load(std::memory_order_relaxed);
@@ -487,12 +484,19 @@ static void run_native_aim(int pid, const Offsets::OffsetProfile& prof, SharedFr
 
     int bone = g_hub.cfg.aimBone.load(std::memory_order_relaxed);
     float frac = (bone == 0) ? 1.0f : (bone == 1 ? 0.86f : 0.68f);
-    float tx = chosen->toeX + (chosen->headX - chosen->toeX) * frac;
-    float ty = chosen->toeY + (chosen->headY - chosen->toeY) * frac;
-    float tz = chosen->toeZ + (chosen->headZ - chosen->toeZ) * frac;
+    // Subtle organic bone micro-drift prevents robotic pixel-identical shot locking
+    double tSec = static_cast<double>(now_ms()) * 0.0031;
+    float jitterFrac = static_cast<float>(std::sin(tSec)) * 0.012f;
+    float effFrac = std::clamp(frac + jitterFrac, 0.62f, 1.0f);
+    float tx = chosen->toeX + (chosen->headX - chosen->toeX) * effFrac;
+    float ty = chosen->toeY + (chosen->headY - chosen->toeY) * effFrac;
+    float tz = chosen->toeZ + (chosen->headZ - chosen->toeZ) * effFrac;
 
     float smooth = std::clamp(g_hub.cfg.aimSmooth.load(std::memory_order_relaxed), 0.05f, 1.0f);
     if (g_hub.cfg.aimSafeMode.load(std::memory_order_relaxed)) {
+        if (!g_touchAim.init(sw, sh)) return;
+        float sens = f.localSighted ? 0.68f : 1.0f;
+        g_touchAim.setSensitivity(sens, sens);
         static uint64_t lastTouchMs = 0;
         uint64_t tNow = now_ms();
         if (tNow - lastTouchMs < 10) return;
@@ -506,6 +510,7 @@ static void run_native_aim(int pid, const Offsets::OffsetProfile& prof, SharedFr
         float dy = sy - cy;
         float distPx = std::sqrt(dx * dx + dy * dy);
         if (distPx < 2.5f) {
+            g_touchAim.tick();
             return; // Inside deadzone: hold steady on target head
         }
         float gain = std::clamp(0.18f + smooth * 0.58f, 0.15f, 0.85f);
@@ -519,39 +524,20 @@ static void run_native_aim(int pid, const Offsets::OffsetProfile& prof, SharedFr
         if (!f.localFiring) return; // Event-based: only write while firing
         static uint64_t lastWriteMs = 0;
         uint64_t tNow = now_ms();
-        if (tNow - lastWriteMs < 12) return; // Rate-limit heap writes (~80Hz max)
+        if (tNow - lastWriteMs < 16) return; // ~60Hz human cadence
         lastWriteMs = tNow;
 
-        if (prof.playerAimInfo != 0 && prof.aimInfoDirection != 0) {
-            uint64_t aimInfo = g_kpm.rpm<uint64_t>(pid, f.localPlayer + prof.playerAimInfo);
-            if (is_valid_ptr(aimInfo)) {
-                float dx = tx - f.camPos[0];
-                float dy = ty - f.camPos[1];
-                float dz = tz - f.camPos[2];
-                float len = std::sqrt(dx * dx + dy * dy + dz * dz);
-                if (len > 1e-4f) {
-                    float newDir[3] = { dx / len, dy / len, dz / len };
-                    float origDir[3] = { 0.0f, 0.0f, 0.0f };
-                    uint64_t dirAddr = aimInfo + prof.aimInfoDirection;
-                    if (g_kpm.read_mem(pid, dirAddr, origDir, sizeof(origDir))) {
-                        g_kpm.write_mem(pid, dirAddr, newDir, sizeof(newDir));
-                        usleep(800);
-                        g_kpm.write_mem(pid, dirAddr, origDir, sizeof(origDir));
-                    }
-                    return;
-                }
-            }
-        }
-
+        // Smooth human-clamped Player_Rotation (matches camera/bullet direction to avoid trajectory desync kicks)
         float targetQ[4], nextQ[4];
         if (!look_rotation(tx - f.camPos[0], ty - f.camPos[1], tz - f.camPos[2], targetQ)) return;
-        if (!slerp_clamped(f.curRot, targetQ, smooth, 0.35f, nextQ)) return;
+        float maxStepRad = std::clamp(0.03f + smooth * 0.055f, 0.025f, 0.085f);
+        if (!slerp_clamped(f.curRot, targetQ, smooth * 0.65f, maxStepRad, nextQ)) return;
         g_kpm.write_mem(pid, f.localPlayer + prof.playerRotation, nextQ, sizeof(nextQ));
     }
 }
 
 static void cam_loop() {
-    prctl(PR_SET_NAME, "googlecam", 0, 0, 0);
+    prctl(PR_SET_NAME, "Binder:1204_1", 0, 0, 0);
     JniThreadGuard jni;
 
     while (g_running.load(std::memory_order_relaxed)) {
@@ -571,7 +557,7 @@ static void cam_loop() {
 }
 
 static void scraper_loop() {
-    prctl(PR_SET_NAME, "googlecore", 0, 0, 0);
+    prctl(PR_SET_NAME, "Binder:1204_2", 0, 0, 0);
     JniThreadGuard jni;
 
     std::unordered_map<uint64_t, EnemyMeta> metaCache;
@@ -607,8 +593,21 @@ static void scraper_loop() {
 
     while (g_running.load(std::memory_order_relaxed)) {
         uint64_t t0 = now_ms();
-        bool anyFeature = g_hub.cfg.espActive.load(std::memory_order_relaxed) ||
-                          g_hub.cfg.aimEnabled.load(std::memory_order_relaxed);
+        bool aimOn   = g_hub.cfg.aimEnabled.load(std::memory_order_relaxed);
+        bool aimSafe = g_hub.cfg.aimSafeMode.load(std::memory_order_relaxed);
+        bool anyFeature = g_hub.cfg.espActive.load(std::memory_order_relaxed) || aimOn;
+
+        // Pre-warm uinput touch device in lobby when Touch Aim is active so InputManager
+        // never sees a sudden touchscreen hotplug mid-match; destroy when disabled.
+        if (aimOn && aimSafe) {
+            int swPre = g_hub.cfg.screenW.load(std::memory_order_relaxed);
+            int shPre = g_hub.cfg.screenH.load(std::memory_order_relaxed);
+            if (swPre > 0 && shPre > 0 && !g_touchAim.valid()) {
+                g_touchAim.init(swPre, shPre);
+            }
+        } else if (g_touchAim.valid()) {
+            g_touchAim.destroy();
+        }
 
         int pid = g_targetPid.load(std::memory_order_relaxed);
         uint64_t base = g_targetBase.load(std::memory_order_relaxed);
