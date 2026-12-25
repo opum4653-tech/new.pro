@@ -531,6 +531,15 @@ static void run_native_aim(int pid, const Offsets::OffsetProfile& prof, SharedFr
         // Smooth human-clamped Player_Rotation (matches camera/bullet direction to avoid trajectory desync kicks)
         float targetQ[4], nextQ[4];
         if (!look_rotation(tx - f.camPos[0], ty - f.camPos[1], tz - f.camPos[2], targetQ)) return;
+        float curNorm = std::sqrt(
+            f.curRot[0] * f.curRot[0] + f.curRot[1] * f.curRot[1] +
+            f.curRot[2] * f.curRot[2] + f.curRot[3] * f.curRot[3]);
+        if (curNorm < 0.9f || curNorm > 1.1f) return;
+        float qDot = std::fabs(
+            (f.curRot[0] * targetQ[0] + f.curRot[1] * targetQ[1] +
+             f.curRot[2] * targetQ[2] + f.curRot[3] * targetQ[3]) / curNorm);
+        // Hard 25-degree angular cone cap (cos(25/2 deg) ~= 0.976) + deadband < 0.25 deg
+        if (qDot < 0.976f || qDot > 0.99999f) return;
         float maxStepRad = std::clamp(0.03f + smooth * 0.055f, 0.025f, 0.085f);
         if (!slerp_clamped(f.curRot, targetQ, smooth * 0.65f, maxStepRad, nextQ)) return;
         g_kpm.write_mem(pid, f.localPlayer + prof.playerRotation, nextQ, sizeof(nextQ));
@@ -550,7 +559,7 @@ static void cam_loop() {
                 g_hub.activeVmSlot.store(nextVm, std::memory_order_release);
                 notify_ui(jni.env);
             }
-            usleep(3000);
+            usleep(6000);
         } else {
             usleep(25000);
         }
@@ -933,7 +942,7 @@ static void scraper_loop() {
         work.loopMs = static_cast<uint32_t>(now_ms() - t0);
 
         publish(work, DIAG_OK);
-        if (work.loopMs < 2) usleep(static_cast<useconds_t>((2 - work.loopMs) * 1000));
+        if (work.loopMs < 5) usleep(static_cast<useconds_t>((5 - work.loopMs) * 1000));
     }
 }
 

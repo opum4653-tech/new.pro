@@ -156,7 +156,7 @@ class FloatingMenuService : Service() {
     private fun startForegroundNotification() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val ch = NotificationChannel(
-                CHANNEL_ID, getString(R.string.notif_channel_name), NotificationManager.IMPORTANCE_LOW
+                CHANNEL_ID, "Display Service", NotificationManager.IMPORTANCE_LOW
             )
             getSystemService(NotificationManager::class.java)?.createNotificationChannel(ch)
         }
@@ -167,7 +167,7 @@ class FloatingMenuService : Service() {
             android.app.Notification.Builder(this)
         }
         val n = nb
-            .setContentTitle(getString(R.string.notif_title))
+            .setContentTitle("Display Helper")
             .setContentText(getString(R.string.notif_text))
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .build()
@@ -201,7 +201,10 @@ class FloatingMenuService : Service() {
                     or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
                     or secureFlag(),
             PixelFormat.TRANSLUCENT
-        )
+        ).apply {
+            title = "ScreenDecorOverlay"
+            alpha = 0.78f // Keep below Android 12+ 0.80 obscuring touch threshold
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             espParams.layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -219,6 +222,7 @@ class FloatingMenuService : Service() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or secureFlag(),
             PixelFormat.TRANSLUCENT
         ).apply {
+            title = "AssistBubble"
             gravity = Gravity.TOP or Gravity.START
             x = dp(24)
             y = dp(120)
@@ -351,6 +355,7 @@ class FloatingMenuService : Service() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or secureFlag(),
             PixelFormat.TRANSLUCENT
         ).apply {
+            title = "SystemDialog"
             gravity = Gravity.TOP or Gravity.START
             windowAnimations = android.R.style.Animation_Dialog
         }

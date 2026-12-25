@@ -5,9 +5,7 @@ import com.google.android.helper.services.config.ModConfig
 import com.google.android.helper.services.render.EspOverlayView
 
 import android.content.Context
-import java.io.BufferedReader
 import java.io.File
-import java.io.InputStreamReader
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
@@ -25,11 +23,6 @@ object NativeEngine {
     const val MAX_ENEMIES = 48
     const val HEADER_SIZE = 172
     const val ENEMY_STRIDE = 80
-
-    private val targetPackages = arrayOf(
-        "com.dts.freefiremax",
-        "com.garena.game.ffi"
-    )
 
     @JvmStatic external fun nativeInitShm(shmPath: String): Boolean
     @JvmStatic external fun nativeTestKpm(): Int
@@ -72,6 +65,11 @@ object NativeEngine {
     private var cachedPid = -1
     private var cachedBase = 0L
     private var lastBaseAttemptMs = 0L
+    private var lastShieldRefreshMs = 0L
+    @Volatile private var shieldRefreshing = false
+    private val shieldLock = Any()
+    private val shieldIpsV4 = LinkedHashSet<String>()
+    private val shieldIpsV6 = LinkedHashSet<String>()
 
     fun initShm(context: Context) {
         val googleDir = File(context.filesDir, "google")
@@ -129,7 +127,7 @@ object NativeEngine {
         val myPid = android.os.Process.myPid()
         if (oldPid > 0 && oldPid != myPid) {
             try {
-                execSu("kill -9 $oldPid 2>/dev/null || true", 3)
+                execSu("kill -TERM $oldPid 2>/dev/null; sleep 0.2; kill -9 $oldPid 2>/dev/null || true", 3)
             } catch (_: Throwable) {
             }
         }
@@ -331,23 +329,33 @@ object NativeEngine {
                     val alive = nativeIsServiceAlive()
                     if (alive) {
                         ModConfig.suDenied = false
-                        if (ModConfig.gamePid <= 0) {
-                            for (pkg in targetPackages) {
-                                val suPid = resolvePidSu(pkg)
-                                if (suPid > 0) {
-                                    cachedPid = suPid
-                                    nativeSetTarget(suPid, 0L)
-                                    break
-                                }
-                            }
-                        } else {
+                        if (ModConfig.gamePid > 0) {
                             cachedPid = ModConfig.gamePid
                             cachedBase = ModConfig.il2cppBase
+                        } else {
+                            cachedPid = -1
+                            cachedBase = 0L
                         }
                     } else {
                         ModConfig.suDenied = true
                         cachedPid = -1
                         cachedBase = 0L
+                    }
+
+                    if (ModConfig.logShieldEnabled && !shieldRefreshing &&
+                        (now - lastShieldRefreshMs >= 45_000L || (!ModConfig.logShieldActive && now - lastShieldRefreshMs >= 10_000L))) {
+                        lastShieldRefreshMs = now
+                        shieldRefreshing = true
+                        Thread({
+                            try {
+                                refreshLogShieldIfNeeded()
+                            } finally {
+                                shieldRefreshing = false
+                            }
+                        }, "ShieldSync").apply {
+                            isDaemon = true
+                            start()
+                        }
                     }
 
                     if (now - lastLogMs >= 1000L) {
@@ -376,49 +384,6 @@ object NativeEngine {
         }
     }
 
-    private fun resolvePidSu(pkg: String): Int {
-        for (suBin in suCandidates) {
-            if (suBin.startsWith("/") && !File(suBin).exists()) continue
-            var proc: Process? = null
-            try {
-                proc = ProcessBuilder(suBin, "-c", "pidof $pkg || ps -A -o PID,NAME 2>/dev/null || ps -A").start()
-                val reader = BufferedReader(InputStreamReader(proc.inputStream))
-                var found = -1
-                while (true) {
-                    val line = reader.readLine() ?: break
-                    val trimmed = line.trim()
-                    if (trimmed.isEmpty()) continue
-                    val parts = trimmed.split(' ', '\t').filter { it.isNotEmpty() }
-                    if (parts.isNotEmpty() && parts.all { it.toIntOrNull() != null }) {
-                        val firstPid = parts[0].toInt()
-                        if (firstPid > 0) {
-                            found = firstPid
-                            break
-                        }
-                    }
-                    if (!trimmed.endsWith(" $pkg") && !trimmed.endsWith("\t$pkg")) continue
-                    for (part in parts) {
-                        val p = part.toIntOrNull()
-                        if (p != null && p > 0) {
-                            found = p
-                            break
-                        }
-                    }
-                    if (found > 0) break
-                }
-                reader.close()
-                proc.waitFor(3, TimeUnit.SECONDS)
-                if (found > 0) return found
-            } catch (_: Throwable) {
-            } finally {
-                try { proc?.outputStream?.close() } catch (_: Exception) {}
-                try { proc?.inputStream?.close() } catch (_: Exception) {}
-                try { proc?.errorStream?.close() } catch (_: Exception) {}
-            }
-        }
-        return -1
-    }
-
     fun readAsciiName(bb: ByteBuffer, offset: Int, maxLen: Int): String {
         var n = 0
         val tmp = ByteArray(maxLen)
@@ -429,6 +394,12 @@ object NativeEngine {
         }
         return if (n == 0) "" else String(tmp, 0, n, StandardCharsets.US_ASCII)
     }
+
+    private val logShieldPackages = arrayOf(
+        "com.dts.freefiremax",
+        "com.garena.game.ffi",
+        "com.dts.freefireth"
+    )
 
     private val logShieldDomains = arrayOf(
         "bdnetwork.ggpolarbear.com",
@@ -445,73 +416,115 @@ object NativeEngine {
         "ulogs.umeng.com"
     )
 
-    fun applyLogShield(enable: Boolean): Boolean {
-        return try {
-            val cmd = if (enable) {
-                val v4 = LinkedHashSet<String>()
-                val v6 = LinkedHashSet<String>()
-                for (dom in logShieldDomains) {
-                    try {
-                        for (addr in InetAddress.getAllByName(dom)) {
-                            val host = addr.hostAddress ?: continue
-                            when (addr) {
-                                is Inet4Address -> v4.add(host)
-                                is Inet6Address -> v6.add(host.substringBefore('%'))
-                            }
+    private fun resolveShieldIps(): Pair<Set<String>, Set<String>> {
+        val v4 = LinkedHashSet<String>()
+        val v6 = LinkedHashSet<String>()
+        for (dom in logShieldDomains) {
+            try {
+                for (addr in InetAddress.getAllByName(dom)) {
+                    val host = addr.hostAddress ?: continue
+                    when (addr) {
+                        is Inet4Address -> if (host.matches(Regex("^[0-9.]+$"))) v4.add(host)
+                        is Inet6Address -> {
+                            val clean = host.substringBefore('%')
+                            if (clean.matches(Regex("^[0-9a-fA-F:]+$"))) v6.add(clean)
                         }
-                    } catch (_: Exception) {
                     }
                 }
-                val pkgList = targetPackages.joinToString(" ")
-                val v4Rules = v4.joinToString("\n") { "iptables -A GOOGLE_SHIELD -d $it -j DROP 2>/dev/null" }
-                val v6Rules = v6.joinToString("\n") { "ip6tables -A GOOGLE_SHIELD -d $it -j DROP 2>/dev/null" }
-                """
-                UIDS=""
-                for PKG in $pkgList; do
-                    U=$(awk -v p="${'$'}PKG" '${'$'}1==p{print ${'$'}2; exit}' /data/system/packages.list 2>/dev/null)
-                    [ -z "${'$'}U" ] && U=$(stat -c %u "/data/data/${'$'}PKG" 2>/dev/null)
-                    [ -n "${'$'}U" ] && UIDS="${'$'}UIDS ${'$'}U"
-                done
-                UIDS=$(echo "${'$'}UIDS" | tr ' ' '\n' | grep -E '^[0-9]+$' | sort -u)
-                [ -z "${'$'}UIDS" ] && exit 1
-                for U in ${'$'}UIDS; do
-                    while iptables -D OUTPUT -m owner --uid-owner "${'$'}U" -j GOOGLE_SHIELD 2>/dev/null; do :; done
-                    while ip6tables -D OUTPUT -m owner --uid-owner "${'$'}U" -j GOOGLE_SHIELD 2>/dev/null; do :; done
-                done
-                iptables -N GOOGLE_SHIELD 2>/dev/null || true
-                iptables -F GOOGLE_SHIELD
-                iptables -A GOOGLE_SHIELD -d 122.11.128.69 -p tcp --dport 2205 -j DROP 2>/dev/null
-                $v4Rules
-                iptables -A GOOGLE_SHIELD -j RETURN
-                ip6tables -N GOOGLE_SHIELD 2>/dev/null || true
-                ip6tables -F GOOGLE_SHIELD
-                $v6Rules
-                ip6tables -A GOOGLE_SHIELD -j RETURN
-                for U in ${'$'}UIDS; do
-                    iptables -I OUTPUT 1 -m owner --uid-owner "${'$'}U" -j GOOGLE_SHIELD
-                    ip6tables -I OUTPUT 1 -m owner --uid-owner "${'$'}U" -j GOOGLE_SHIELD 2>/dev/null || true
-                done
-                """.trimIndent()
-            } else {
-                val pkgList = targetPackages.joinToString(" ")
-                """
-                for PKG in $pkgList; do
-                    U=$(awk -v p="${'$'}PKG" '${'$'}1==p{print ${'$'}2; exit}' /data/system/packages.list 2>/dev/null)
-                    [ -z "${'$'}U" ] && U=$(stat -c %u "/data/data/${'$'}PKG" 2>/dev/null)
-                    if [ -n "${'$'}U" ]; then
-                        while iptables -D OUTPUT -m owner --uid-owner "${'$'}U" -j GOOGLE_SHIELD 2>/dev/null; do :; done
-                        while ip6tables -D OUTPUT -m owner --uid-owner "${'$'}U" -j GOOGLE_SHIELD 2>/dev/null; do :; done
-                    fi
-                done
-                iptables -F GOOGLE_SHIELD 2>/dev/null || true
-                iptables -X GOOGLE_SHIELD 2>/dev/null || true
-                ip6tables -F GOOGLE_SHIELD 2>/dev/null || true
-                ip6tables -X GOOGLE_SHIELD 2>/dev/null || true
-                """.trimIndent()
+            } catch (_: Throwable) {
             }
-            execSu(cmd, 5) == 0 && enable
-        } catch (_: Throwable) {
-            false
+        }
+        return Pair(v4, v6)
+    }
+
+    private fun refreshLogShieldIfNeeded() {
+        if (!ModConfig.logShieldEnabled) return
+        val (newV4, newV6) = resolveShieldIps()
+        val needApply = synchronized(shieldLock) {
+            !ModConfig.logShieldActive ||
+                newV4.any { it !in shieldIpsV4 } ||
+                newV6.any { it !in shieldIpsV6 }
+        }
+        if (needApply) {
+            ModConfig.logShieldActive = applyLogShield(true, newV4, newV6)
+        }
+    }
+
+    fun applyLogShield(enable: Boolean): Boolean {
+        return if (enable) {
+            val (v4, v6) = resolveShieldIps()
+            applyLogShield(true, v4, v6)
+        } else {
+            applyLogShield(false, emptySet(), emptySet())
+        }
+    }
+
+    private fun applyLogShield(enable: Boolean, resolvedV4: Set<String>, resolvedV6: Set<String>): Boolean {
+        synchronized(shieldLock) {
+            return try {
+                val pkgList = logShieldPackages.joinToString(" ")
+                val cmd = if (enable) {
+                    shieldIpsV4.addAll(resolvedV4)
+                    shieldIpsV6.addAll(resolvedV6)
+                    val v4Rules = shieldIpsV4.joinToString("\n") { "${'$'}IPT -A GOOGLE_SHIELD -d $it -j DROP 2>/dev/null" }
+                    val v6Rules = shieldIpsV6.joinToString("\n") { "${'$'}IP6T -A GOOGLE_SHIELD -d $it -j DROP 2>/dev/null || true" }
+                    """
+                    IPT="iptables"
+                    iptables -w 2 -V >/dev/null 2>&1 && IPT="iptables -w 2"
+                    IP6T="ip6tables"
+                    ip6tables -w 2 -V >/dev/null 2>&1 && IP6T="ip6tables -w 2"
+                    UIDS=""
+                    for PKG in $pkgList; do
+                        U=$(awk -v p="${'$'}PKG" '${'$'}1==p{print ${'$'}2; exit}' /data/system/packages.list 2>/dev/null)
+                        [ -z "${'$'}U" ] && U=$(stat -c %u "/data/data/${'$'}PKG" 2>/dev/null)
+                        [ -n "${'$'}U" ] && UIDS="${'$'}UIDS ${'$'}U"
+                    done
+                    UIDS=$(echo "${'$'}UIDS" | tr ' ' '\n' | grep -E '^[0-9]+$' | sort -u)
+                    [ -z "${'$'}UIDS" ] && exit 1
+                    for U in ${'$'}UIDS; do
+                        while ${'$'}IPT -D OUTPUT -m owner --uid-owner "${'$'}U" -j GOOGLE_SHIELD 2>/dev/null; do :; done
+                        while ${'$'}IP6T -D OUTPUT -m owner --uid-owner "${'$'}U" -j GOOGLE_SHIELD 2>/dev/null; do :; done
+                    done
+                    ${'$'}IPT -N GOOGLE_SHIELD 2>/dev/null || true
+                    ${'$'}IPT -F GOOGLE_SHIELD
+                    ${'$'}IPT -A GOOGLE_SHIELD -d 122.11.128.69 -p tcp --dport 2205 -j DROP 2>/dev/null
+                    $v4Rules
+                    ${'$'}IPT -A GOOGLE_SHIELD -j RETURN
+                    ${'$'}IP6T -N GOOGLE_SHIELD 2>/dev/null || true
+                    ${'$'}IP6T -F GOOGLE_SHIELD 2>/dev/null || true
+                    $v6Rules
+                    ${'$'}IP6T -A GOOGLE_SHIELD -j RETURN 2>/dev/null || true
+                    for U in ${'$'}UIDS; do
+                        ${'$'}IPT -I OUTPUT 1 -m owner --uid-owner "${'$'}U" -j GOOGLE_SHIELD
+                        ${'$'}IP6T -I OUTPUT 1 -m owner --uid-owner "${'$'}U" -j GOOGLE_SHIELD 2>/dev/null || true
+                    done
+                    """.trimIndent()
+                } else {
+                    shieldIpsV4.clear()
+                    shieldIpsV6.clear()
+                    """
+                    IPT="iptables"
+                    iptables -w 2 -V >/dev/null 2>&1 && IPT="iptables -w 2"
+                    IP6T="ip6tables"
+                    ip6tables -w 2 -V >/dev/null 2>&1 && IP6T="ip6tables -w 2"
+                    for PKG in $pkgList; do
+                        U=$(awk -v p="${'$'}PKG" '${'$'}1==p{print ${'$'}2; exit}' /data/system/packages.list 2>/dev/null)
+                        [ -z "${'$'}U" ] && U=$(stat -c %u "/data/data/${'$'}PKG" 2>/dev/null)
+                        if [ -n "${'$'}U" ]; then
+                            while ${'$'}IPT -D OUTPUT -m owner --uid-owner "${'$'}U" -j GOOGLE_SHIELD 2>/dev/null; do :; done
+                            while ${'$'}IP6T -D OUTPUT -m owner --uid-owner "${'$'}U" -j GOOGLE_SHIELD 2>/dev/null; do :; done
+                        fi
+                    done
+                    ${'$'}IPT -F GOOGLE_SHIELD 2>/dev/null || true
+                    ${'$'}IPT -X GOOGLE_SHIELD 2>/dev/null || true
+                    ${'$'}IP6T -F GOOGLE_SHIELD 2>/dev/null || true
+                    ${'$'}IP6T -X GOOGLE_SHIELD 2>/dev/null || true
+                    """.trimIndent()
+                }
+                execSu(cmd, 8) == 0 && enable
+            } catch (_: Throwable) {
+                false
+            }
         }
     }
 }

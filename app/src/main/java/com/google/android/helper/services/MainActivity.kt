@@ -10,7 +10,6 @@ import android.graphics.drawable.AnimationDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -25,7 +24,6 @@ import android.widget.Toast
 
 class MainActivity : Activity() {
     companion object {
-        private const val REQ_STORAGE = 1001
         private const val REQ_NOTIF = 1002
     }
 
@@ -34,7 +32,6 @@ class MainActivity : Activity() {
     private lateinit var statusView: TextView
     private var skeletonLoaded = false
     private val skeletonAnims = mutableListOf<AnimationDrawable>()
-    private var storagePrompted = false
     private var notifPrompted = false
 
     private val handler = Handler(Looper.getMainLooper())
@@ -82,14 +79,6 @@ class MainActivity : Activity() {
         handler.postDelayed({ refreshStatus() }, 350)
     }
 
-    private fun hasStoragePermission(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
-        } else {
-            checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
-        }
-    }
-
     private fun hasNotificationPermission(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -99,51 +88,11 @@ class MainActivity : Activity() {
     }
 
     private fun ensureStartupPermissions() {
-        if (!hasStoragePermission()) {
-            if (!storagePrompted) {
-                storagePrompted = true
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    try {
-                        startActivity(
-                            Intent(
-                                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                                Uri.parse("package:$packageName")
-                            )
-                        )
-                    } catch (_: Throwable) {
-                        try {
-                            startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-                        } catch (_: Throwable) {}
-                    }
-                } else {
-                    requestPermissions(
-                        arrayOf(
-                            Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                            Manifest.permission.READ_EXTERNAL_STORAGE
-                        ),
-                        REQ_STORAGE
-                    )
-                }
-            }
-            return
-        }
-
         if (!hasNotificationPermission() && !notifPrompted) {
             notifPrompted = true
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF)
             }
-        }
-    }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQ_STORAGE && hasStoragePermission()) {
-            ensureStartupPermissions()
         }
     }
 
