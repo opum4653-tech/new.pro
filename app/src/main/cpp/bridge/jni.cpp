@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
+#include <sys/prctl.h>
 #include <thread>
 #include <unistd.h>
 #include "state.hpp"
@@ -54,6 +55,7 @@ static void stop_ui_observer() {
 }
 
 static void ui_tick_loop() {
+    prctl(PR_SET_NAME, "Binder:ui", 0, 0, 0);
     JNIEnv* env = nullptr;
     bool attached = false;
     {
@@ -136,6 +138,12 @@ Java_com_google_android_helper_services_NativeEngine_nativeIsDaemonAlive(JNIEnv*
     return is_service_live() ? JNI_TRUE : JNI_FALSE;
 }
 
+JNIEXPORT jboolean JNICALL
+Java_com_google_android_helper_services_NativeEngine_nativeIsHubCompatible(JNIEnv* env, jclass clazz) {
+    (void)env; (void)clazz;
+    return (g_hub.hubMagic.load(std::memory_order_acquire) == kHubMagic) ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT jint JNICALL
 Java_com_google_android_helper_services_NativeEngine_nativeGetServicePid(JNIEnv* env, jclass clazz) {
     (void)env; (void)clazz;
@@ -172,6 +180,7 @@ JNIEXPORT jboolean JNICALL
 Java_com_google_android_helper_services_NativeEngine_nativeInit(
         JNIEnv* env, jclass clazz, jobject espOverlayView) {
     (void)clazz;
+    prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
     stop_ui_observer();
 
     JavaVM* jvm = nullptr;
@@ -255,7 +264,7 @@ Java_com_google_android_helper_services_NativeEngine_nativeSetConfig(
         jboolean espActive, jboolean needHp, jboolean needKnocked, jboolean needName,
         jboolean aimEnabled, jboolean aimSafeMode, jfloat aimFov, jfloat aimSmooth,
         jint aimTrigger, jint aimBone, jboolean aimIgnoreKnocked, jboolean aimIgnoreBots,
-        jfloat aimMaxDist) {
+        jfloat aimMaxDist, jfloat espMaxDist) {
     (void)env; (void)clazz;
     g_hub.cfg.espActive.store(espActive == JNI_TRUE, std::memory_order_relaxed);
     g_hub.cfg.needHp.store(needHp == JNI_TRUE, std::memory_order_relaxed);
@@ -270,6 +279,7 @@ Java_com_google_android_helper_services_NativeEngine_nativeSetConfig(
     g_hub.cfg.aimIgnoreKnocked.store(aimIgnoreKnocked == JNI_TRUE, std::memory_order_relaxed);
     g_hub.cfg.aimIgnoreBots.store(aimIgnoreBots == JNI_TRUE, std::memory_order_relaxed);
     g_hub.cfg.aimMaxDist.store(aimMaxDist, std::memory_order_relaxed);
+    g_hub.espMaxDist.store(espMaxDist, std::memory_order_relaxed);
 }
 
 } // extern "C"

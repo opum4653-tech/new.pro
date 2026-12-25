@@ -16,9 +16,6 @@
 static constexpr int kMaxEnemies = 48;
 static constexpr int kNumSlots   = 4;
 
-#define GOOGLE_DIR_PATH "/data/data/com.google.android.helper.services/files/google"
-#define GOOGLE_SHM_PATH "/data/data/com.google.android.helper.services/files/google/google"
-
 enum DiagCode : uint8_t {
     DIAG_IDLE     = 0,
     DIAG_NO_KPM   = 1,
@@ -106,20 +103,22 @@ struct SharedHub {
     std::atomic<int>      servicePid{0};
     std::atomic<bool>     serviceAlive{false};
     std::atomic<uint64_t> lastHeartbeat{0};
+    std::atomic<float>    espMaxDist{300.0f};
+    std::atomic<uint32_t> hubMagic{0};
 };
+
+static constexpr uint32_t kHubMagic = 0x4E503032U;
 
 inline SharedHub* get_hub(const char* customShmPath = nullptr) {
     static SharedHub s_fallbackHub{};
     static SharedHub* s_mappedHub = nullptr;
     if (s_mappedHub != nullptr) return s_mappedHub;
 
-    const char* shmPath = (customShmPath && customShmPath[0]) ? customShmPath : GOOGLE_SHM_PATH;
     if (!customShmPath || !customShmPath[0]) {
-        mkdir(GOOGLE_DIR_PATH, 0700);
-        chmod(GOOGLE_DIR_PATH, 0700);
+        return &s_fallbackHub;
     }
 
-    int fd = open(shmPath, O_RDWR | O_CREAT, 0600);
+    int fd = open(customShmPath, O_RDWR | O_CREAT, 0600);
     if (fd < 0) {
         return &s_fallbackHub;
     }
@@ -131,9 +130,6 @@ inline SharedHub* get_hub(const char* customShmPath = nullptr) {
             return &s_fallbackHub;
         }
     }
-    if (!customShmPath || !customShmPath[0]) {
-        fchmod(fd, 0600);
-    }
 
     void* ptr = mmap(nullptr, sizeof(SharedHub), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     close(fd);
@@ -144,6 +140,19 @@ inline SharedHub* get_hub(const char* customShmPath = nullptr) {
 
     s_mappedHub = static_cast<SharedHub*>(ptr);
     return s_mappedHub;
+}
+
+inline void wipe_hub(SharedHub& hub) {
+    hub.serviceAlive.store(false, std::memory_order_release);
+    hub.servicePid.store(0, std::memory_order_release);
+    hub.lastHeartbeat.store(0, std::memory_order_release);
+    hub.hubMagic.store(0, std::memory_order_release);
+    hub.targetPid.store(-1, std::memory_order_release);
+    hub.targetBase.store(0, std::memory_order_release);
+    std::memset(hub.slots, 0, sizeof(hub.slots));
+    std::memset(hub.liveVm, 0, sizeof(hub.liveVm));
+    hub.activeSlot.store(0, std::memory_order_release);
+    hub.activeVmSlot.store(0, std::memory_order_release);
 }
 
 #define g_hub (*get_hub())

@@ -153,19 +153,21 @@ class EspOverlayView(context: Context) : View(context) {
             val hpValid = bb.get(base + 39) != 0.toByte()
 
             if (ModConfig.espHideBots && isBot) continue
+            if (!isVisible) continue
 
-            if (!QuaternionMath.worldToScreen(vm, headX, headY + 0.18f, headZ, w, h, headXY)) {
-                continue
-            }
-            if (!QuaternionMath.worldToScreen(vm, toeX, toeY - 0.08f, toeZ, w, h, toeXY)) {
-                if (!QuaternionMath.worldToScreen(vm, headX, headY - 1.8f, headZ, w, h, toeXY)) {
-                    val clipW = (vm[3] * headX + vm[7] * (headY + 0.18f) + vm[11] * headZ + vm[15]).coerceAtLeast(0.1f)
-                    val estH = ((h * 0.5f) * abs(vm[5]) * 1.8f / clipW).coerceIn(16f, h.toFloat())
-                    toeXY[0] = headXY[0]
-                    toeXY[1] = headXY[1] + estH
+            val headOk = QuaternionMath.worldToScreen(vm, headX, headY + 0.18f, headZ, w, h, headXY)
+            if (!headOk) continue
+
+            val toeOk = QuaternionMath.worldToScreen(vm, toeX, toeY - 0.08f, toeZ, w, h, toeXY)
+            if (!toeOk) {
+                if (headXY[0] < 0f || headXY[0] > w.toFloat() || headXY[1] < 0f || headXY[1] > h.toFloat()) {
+                    continue
                 }
+                val clipW = (vm[3] * headX + vm[7] * (headY + 0.18f) + vm[11] * headZ + vm[15]).coerceAtLeast(0.1f)
+                val estH = ((h * 0.5f) * abs(vm[5]) * 1.8f / clipW).coerceIn(16f, h.toFloat())
+                toeXY[0] = headXY[0]
+                toeXY[1] = headXY[1] + estH
             }
-            drawnEnemies++
 
             val topY = min(headXY[1], toeXY[1])
             val botY = max(headXY[1], toeXY[1])
@@ -174,6 +176,11 @@ class EspOverlayView(context: Context) : View(context) {
             val centerX = (headXY[0] + toeXY[0]) * 0.5f
             val left = centerX - boxW * 0.5f
             val right = centerX + boxW * 0.5f
+
+            if (right < 0f || left > w.toFloat() || botY < 0f || topY > h.toFloat()) {
+                continue
+            }
+            drawnEnemies++
 
             val primaryColor = when {
                 isKnocked -> colorKnocked

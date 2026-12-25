@@ -1,7 +1,6 @@
 // ============================================================================
-// GOOGLE SERVICE (STANDALONE ROOT ENGINE)
-// Package: com.google.android.helper.services
-// Runs as Root (UID 0) to Read/Write Target Game Memory Externally
+// STANDALONE ROOT MEMORY SERVICE (UID 0 — ISOLATED & HARDENED)
+// Runs as Root (UID 0) with locked-down process surface & scrubbed cmdline/env
 // ============================================================================
 #include <algorithm>
 #include <atomic>
@@ -13,9 +12,12 @@
 #include <fcntl.h>
 #include <string>
 #include <sys/prctl.h>
+#include <sys/resource.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include "state.hpp"
 #include "memory.hpp"
+#include "obf.hpp"
 
 static std::atomic<bool> g_serviceRunning{true};
 
@@ -37,31 +39,46 @@ int main(int argc, char** argv) {
     }
     const char* customShm = customShmStr.empty() ? nullptr : customShmStr.c_str();
 
-    // Mask /proc/<pid>/cmdline so package & SHM paths are not exposed
+    // Mask /proc/<pid>/cmdline so package & SHM paths are never exposed
     if (argc > 0 && argv[0]) {
-        static constexpr const char kMaskName[] = "/system/bin/logd";
+        auto mask = OBF("/system/bin/logd");
         size_t len0 = std::strlen(argv[0]);
-        std::memset(argv[0], 0, len0);
-        std::memcpy(argv[0], kMaskName, std::min(len0, sizeof(kMaskName) - 1));
+        ::sec::wipe(argv[0], len0);
+        std::memcpy(argv[0], mask.c_str(), std::min(len0, std::strlen(mask.c_str())));
         for (int i = 1; i < argc; ++i) {
             if (argv[i]) {
-                std::memset(argv[i], 0, std::strlen(argv[i]));
+                ::sec::wipe(argv[i], std::strlen(argv[i]));
             }
         }
     }
 
-    // Detach session & redirect stdio to /dev/null so `su -c` returns immediately
+    // Clear inherited su environment (/proc/<pid>/environ) & disable core dumps
+    clearenv();
+    umask(0077);
+    struct rlimit coreLim{0, 0};
+    setrlimit(RLIMIT_CORE, &coreLim);
+
+    // Detach session & redirect stdio to /dev/null so parent su returns immediately
     setsid();
-    int devnull = open("/dev/null", O_RDWR);
-    if (devnull >= 0) {
-        dup2(devnull, STDIN_FILENO);
-        dup2(devnull, STDOUT_FILENO);
-        dup2(devnull, STDERR_FILENO);
-        if (devnull > STDERR_FILENO) close(devnull);
+    {
+        auto devNullPath = OBF("/dev/null");
+        int devnull = open(devNullPath.c_str(), O_RDWR);
+        if (devnull >= 0) {
+            dup2(devnull, STDIN_FILENO);
+            dup2(devnull, STDOUT_FILENO);
+            dup2(devnull, STDERR_FILENO);
+            if (devnull > STDERR_FILENO) close(devnull);
+        }
     }
 
+    // Block ptrace / /proc/<pid>/{maps,mem,fd} inspection & core dumps
+    prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
+
     // Disguise thread name (15 chars fits TASK_COMM_LEN)
-    prctl(PR_SET_NAME, "Binder:helper", 0, 0, 0);
+    {
+        auto tName = OBF("Binder:helper");
+        prctl(PR_SET_NAME, tName.c_str(), 0, 0, 0);
+    }
 
     signal(SIGTERM, signal_handler);
     signal(SIGINT, signal_handler);
@@ -69,12 +86,16 @@ int main(int argc, char** argv) {
     signal(SIGPIPE, SIG_IGN);
 
     SharedHub* hub = get_hub(customShm);
+    if (!customShmStr.empty()) {
+        ::sec::wipe(&customShmStr[0], customShmStr.size());
+    }
     if (!hub) {
         return 1;
     }
 
     hub->servicePid.store(static_cast<int>(getpid()), std::memory_order_release);
     hub->lastHeartbeat.store(steady_ms(), std::memory_order_release);
+    hub->hubMagic.store(kHubMagic, std::memory_order_release);
     hub->serviceAlive.store(true, std::memory_order_release);
 
     engine_start();
@@ -82,12 +103,10 @@ int main(int argc, char** argv) {
     while (g_serviceRunning.load(std::memory_order_relaxed)) {
         hub->lastHeartbeat.store(steady_ms(), std::memory_order_release);
         hub->serviceAlive.store(true, std::memory_order_release);
-        usleep(400000); // 400ms heartbeat
+        usleep(400000);
     }
 
-    hub->serviceAlive.store(false, std::memory_order_release);
-    hub->servicePid.store(0, std::memory_order_release);
-    hub->lastHeartbeat.store(0, std::memory_order_release);
     engine_stop();
+    wipe_hub(*hub);
     return 0;
 }

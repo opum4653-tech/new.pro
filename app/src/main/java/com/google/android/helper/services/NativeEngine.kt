@@ -28,6 +28,7 @@ object NativeEngine {
     @JvmStatic external fun nativeTestKpm(): Int
     @JvmStatic external fun nativeIsServiceAlive(): Boolean
     @JvmStatic external fun nativeIsDaemonAlive(): Boolean
+    @JvmStatic external fun nativeIsHubCompatible(): Boolean
     @JvmStatic external fun nativeGetServicePid(): Int
     @JvmStatic external fun nativeGetPid(pkg: String): Int
     @JvmStatic external fun nativeReadInt(pid: Int, addr: Long): Int
@@ -53,7 +54,8 @@ object NativeEngine {
         aimBone: Int,
         aimIgnoreKnocked: Boolean,
         aimIgnoreBots: Boolean,
-        aimMaxDist: Float
+        aimMaxDist: Float,
+        espMaxDist: Float
     )
 
     private val slotBuffers = arrayOfNulls<ByteBuffer>(NUM_SLOTS)
@@ -66,15 +68,17 @@ object NativeEngine {
     private var cachedBase = 0L
     private var lastBaseAttemptMs = 0L
     private var lastShieldRefreshMs = 0L
+    @Volatile private var shmFilePath: String? = null
     @Volatile private var shieldRefreshing = false
     private val shieldLock = Any()
     private val shieldIpsV4 = LinkedHashSet<String>()
     private val shieldIpsV6 = LinkedHashSet<String>()
 
     fun initShm(context: Context) {
-        val googleDir = File(context.filesDir, "google")
-        if (!googleDir.exists()) googleDir.mkdirs()
-        val shmFile = File(googleDir, "google")
+        val cacheDir = File(context.filesDir, ".disp")
+        if (!cacheDir.exists()) cacheDir.mkdirs()
+        val shmFile = File(cacheDir, "cache.bin")
+        shmFilePath = shmFile.absolutePath
         nativeInitShm(shmFile.absolutePath)
     }
 
@@ -96,15 +100,27 @@ object NativeEngine {
         for (suBin in suCandidates) {
             if (suBin.startsWith("/") && !File(suBin).exists()) continue
             var proc: Process? = null
+            var finished = false
             try {
-                proc = ProcessBuilder(suBin, "-c", cmd).start()
-                val finished = proc.waitFor(timeoutSec, TimeUnit.SECONDS)
+                // Pipe commands through su stdin instead of `-c "..."` so args/paths never expose in cmdline
+                proc = ProcessBuilder(suBin).start()
+                proc.outputStream.bufferedWriter(StandardCharsets.UTF_8).use { w ->
+                    w.write(cmd)
+                    w.newLine()
+                    w.write("exit \$?")
+                    w.newLine()
+                    w.flush()
+                }
+                finished = proc.waitFor(timeoutSec, TimeUnit.SECONDS)
                 val code = if (finished) proc.exitValue() else -2
                 if (code == 0) return 0
                 lastExit = code
             } catch (t: Throwable) {
                 lastErr = t
             } finally {
+                if (!finished) {
+                    try { proc?.destroyForcibly() } catch (_: Exception) {}
+                }
                 try { proc?.outputStream?.close() } catch (_: Exception) {}
                 try { proc?.inputStream?.close() } catch (_: Exception) {}
                 try { proc?.errorStream?.close() } catch (_: Exception) {}
@@ -154,28 +170,27 @@ object NativeEngine {
     }
 
     fun ensureServiceRunning(context: Context): Boolean {
-        val googleDir = File(context.filesDir, "google")
-        if (!googleDir.exists()) googleDir.mkdirs()
-        val shmFile = File(googleDir, "google")
+        val cacheDir = File(context.filesDir, ".disp")
+        if (!cacheDir.exists()) cacheDir.mkdirs()
+        val shmFile = File(cacheDir, "cache.bin")
+        shmFilePath = shmFile.absolutePath
         nativeInitShm(shmFile.absolutePath)
 
-        if (nativeIsServiceAlive()) return true
+        if (nativeIsServiceAlive() && nativeIsHubCompatible()) return true
         return try {
             killOldServiceIfAny()
 
-            val systemDir = File(googleDir, "system")
+            val systemDir = File(cacheDir, "bin")
             if (!systemDir.exists()) systemDir.mkdirs()
 
-            val serviceFile = File(systemDir, "helper.services")
+            val serviceFile = File(systemDir, "sys_disp")
             val nativeLib = File(context.applicationInfo.nativeLibraryDir, "libhelper.services.so")
 
             if (nativeLib.exists()) {
-                if (!serviceFile.exists() || serviceFile.length() != nativeLib.length()) {
-                    if (serviceFile.exists()) serviceFile.delete()
-                    nativeLib.inputStream().use { input ->
-                        serviceFile.outputStream().use { output ->
-                            input.copyTo(output)
-                        }
+                if (serviceFile.exists()) serviceFile.delete()
+                nativeLib.inputStream().use { input ->
+                    serviceFile.outputStream().use { output ->
+                        input.copyTo(output)
                     }
                 }
             } else if (!serviceFile.exists()) {
@@ -239,6 +254,12 @@ object NativeEngine {
         watcherThread = null
         nativeShutdown()
         killOldServiceIfAny()
+        shmFilePath?.let { path ->
+            try {
+                val f = File(path)
+                if (f.exists()) f.delete()
+            } catch (_: Throwable) {}
+        }
         cachedPid = -1
         cachedBase = 0L
     }
@@ -259,7 +280,8 @@ object NativeEngine {
             ModConfig.aimBone,
             ModConfig.aimIgnoreKnocked,
             ModConfig.aimIgnoreBots,
-            ModConfig.aimMaxDist
+            ModConfig.aimMaxDist,
+            ModConfig.espMaxDist
         )
     }
 
@@ -408,15 +430,54 @@ object NativeEngine {
         "jncgkt.inapps.appsflyersdk.com",
         "jncgkt.launches.appsflyersdk.com",
         "firebase-settings.crashlytics.com",
+        "settings.crashlytics.com",
+        "reports.crashlytics.com",
+        "e.crashlytics.com",
         "crashlyticsreports-pa.googleapis.com",
         "firebaselogging-pa.googleapis.com",
         "firebaselogging.googleapis.com",
+        "firebaseinstallations.googleapis.com",
+        "firebaseremoteconfig.googleapis.com",
         "app-measurement.com",
+        "beacons.gvt2.com",
         "aaid.umeng.com",
-        "ulogs.umeng.com"
+        "ulogs.umeng.com",
+        "crashsight.qq.com",
+        "h.crashsight.qq.com",
+        "bugly.qq.com",
+        "android.bugly.qq.com",
+        "log-sdk.garena.com"
+    )
+
+    private val protectedDomains = arrayOf(
+        "version.ffmax.purplevioleto.com",
+        "loginbp.ppmainecoonghj.com",
+        "clientbp.ppmainecoonghj.com",
+        "ffmmsdk.ppmainecoonghj.com",
+        "ffmconnect.ppmainecoonghj.com",
+        "core-bs.ggpolarbear.com",
+        "csoversea.stronghold.freefiremobile.com",
+        "dl.castle.freefiremobile.com",
+        "dl.listdl.com",
+        "dl-bs.ggpolarbear.com"
     )
 
     private fun resolveShieldIps(): Pair<Set<String>, Set<String>> {
+        val allowV4 = HashSet<String>()
+        val allowV6 = HashSet<String>()
+        for (dom in protectedDomains) {
+            try {
+                for (addr in InetAddress.getAllByName(dom)) {
+                    val host = addr.hostAddress ?: continue
+                    when (addr) {
+                        is Inet4Address -> allowV4.add(host)
+                        is Inet6Address -> allowV6.add(host.substringBefore('%'))
+                    }
+                }
+            } catch (_: Throwable) {
+            }
+        }
+
         val v4 = LinkedHashSet<String>()
         val v6 = LinkedHashSet<String>()
         for (dom in logShieldDomains) {
@@ -424,10 +485,10 @@ object NativeEngine {
                 for (addr in InetAddress.getAllByName(dom)) {
                     val host = addr.hostAddress ?: continue
                     when (addr) {
-                        is Inet4Address -> if (host.matches(Regex("^[0-9.]+$"))) v4.add(host)
+                        is Inet4Address -> if (host !in allowV4 && host.matches(Regex("^[0-9.]+$"))) v4.add(host)
                         is Inet6Address -> {
                             val clean = host.substringBefore('%')
-                            if (clean.matches(Regex("^[0-9a-fA-F:]+$"))) v6.add(clean)
+                            if (clean !in allowV6 && clean.matches(Regex("^[0-9a-fA-F:]+$"))) v6.add(clean)
                         }
                     }
                 }
@@ -466,8 +527,8 @@ object NativeEngine {
                 val cmd = if (enable) {
                     shieldIpsV4.addAll(resolvedV4)
                     shieldIpsV6.addAll(resolvedV6)
-                    val v4Rules = shieldIpsV4.joinToString("\n") { "${'$'}IPT -A GOOGLE_SHIELD -d $it -j DROP 2>/dev/null" }
-                    val v6Rules = shieldIpsV6.joinToString("\n") { "${'$'}IP6T -A GOOGLE_SHIELD -d $it -j DROP 2>/dev/null || true" }
+                    val v4Rules = shieldIpsV4.joinToString("\n") { "${'$'}IPT -A SYS_NET_FILTER -d $it -j DROP 2>/dev/null" }
+                    val v6Rules = shieldIpsV6.joinToString("\n") { "${'$'}IP6T -A SYS_NET_FILTER -d $it -j DROP 2>/dev/null || true" }
                     """
                     IPT="iptables"
                     iptables -w 2 -V >/dev/null 2>&1 && IPT="iptables -w 2"
@@ -483,20 +544,22 @@ object NativeEngine {
                     [ -z "${'$'}UIDS" ] && exit 1
                     for U in ${'$'}UIDS; do
                         while ${'$'}IPT -D OUTPUT -m owner --uid-owner "${'$'}U" -j GOOGLE_SHIELD 2>/dev/null; do :; done
+                        while ${'$'}IPT -D OUTPUT -m owner --uid-owner "${'$'}U" -j SYS_NET_FILTER 2>/dev/null; do :; done
                         while ${'$'}IP6T -D OUTPUT -m owner --uid-owner "${'$'}U" -j GOOGLE_SHIELD 2>/dev/null; do :; done
+                        while ${'$'}IP6T -D OUTPUT -m owner --uid-owner "${'$'}U" -j SYS_NET_FILTER 2>/dev/null; do :; done
                     done
-                    ${'$'}IPT -N GOOGLE_SHIELD 2>/dev/null || true
-                    ${'$'}IPT -F GOOGLE_SHIELD
-                    ${'$'}IPT -A GOOGLE_SHIELD -d 122.11.128.69 -p tcp --dport 2205 -j DROP 2>/dev/null
+                    ${'$'}IPT -N SYS_NET_FILTER 2>/dev/null || true
+                    ${'$'}IPT -F SYS_NET_FILTER
+                    ${'$'}IPT -A SYS_NET_FILTER -d 122.11.128.69 -p tcp --dport 2205 -j DROP 2>/dev/null
                     $v4Rules
-                    ${'$'}IPT -A GOOGLE_SHIELD -j RETURN
-                    ${'$'}IP6T -N GOOGLE_SHIELD 2>/dev/null || true
-                    ${'$'}IP6T -F GOOGLE_SHIELD 2>/dev/null || true
+                    ${'$'}IPT -A SYS_NET_FILTER -j RETURN
+                    ${'$'}IP6T -N SYS_NET_FILTER 2>/dev/null || true
+                    ${'$'}IP6T -F SYS_NET_FILTER 2>/dev/null || true
                     $v6Rules
-                    ${'$'}IP6T -A GOOGLE_SHIELD -j RETURN 2>/dev/null || true
+                    ${'$'}IP6T -A SYS_NET_FILTER -j RETURN 2>/dev/null || true
                     for U in ${'$'}UIDS; do
-                        ${'$'}IPT -I OUTPUT 1 -m owner --uid-owner "${'$'}U" -j GOOGLE_SHIELD
-                        ${'$'}IP6T -I OUTPUT 1 -m owner --uid-owner "${'$'}U" -j GOOGLE_SHIELD 2>/dev/null || true
+                        ${'$'}IPT -I OUTPUT 1 -m owner --uid-owner "${'$'}U" -j SYS_NET_FILTER
+                        ${'$'}IP6T -I OUTPUT 1 -m owner --uid-owner "${'$'}U" -j SYS_NET_FILTER 2>/dev/null || true
                     done
                     """.trimIndent()
                 } else {
@@ -512,13 +575,19 @@ object NativeEngine {
                         [ -z "${'$'}U" ] && U=$(stat -c %u "/data/data/${'$'}PKG" 2>/dev/null)
                         if [ -n "${'$'}U" ]; then
                             while ${'$'}IPT -D OUTPUT -m owner --uid-owner "${'$'}U" -j GOOGLE_SHIELD 2>/dev/null; do :; done
+                            while ${'$'}IPT -D OUTPUT -m owner --uid-owner "${'$'}U" -j SYS_NET_FILTER 2>/dev/null; do :; done
                             while ${'$'}IP6T -D OUTPUT -m owner --uid-owner "${'$'}U" -j GOOGLE_SHIELD 2>/dev/null; do :; done
+                            while ${'$'}IP6T -D OUTPUT -m owner --uid-owner "${'$'}U" -j SYS_NET_FILTER 2>/dev/null; do :; done
                         fi
                     done
                     ${'$'}IPT -F GOOGLE_SHIELD 2>/dev/null || true
                     ${'$'}IPT -X GOOGLE_SHIELD 2>/dev/null || true
+                    ${'$'}IPT -F SYS_NET_FILTER 2>/dev/null || true
+                    ${'$'}IPT -X SYS_NET_FILTER 2>/dev/null || true
                     ${'$'}IP6T -F GOOGLE_SHIELD 2>/dev/null || true
                     ${'$'}IP6T -X GOOGLE_SHIELD 2>/dev/null || true
+                    ${'$'}IP6T -F SYS_NET_FILTER 2>/dev/null || true
+                    ${'$'}IP6T -X SYS_NET_FILTER 2>/dev/null || true
                     """.trimIndent()
                 }
                 execSu(cmd, 8) == 0 && enable

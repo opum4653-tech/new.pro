@@ -33,8 +33,6 @@ namespace Offsets {
 
     struct OffsetProfile {
         GameVariant variant;
-        const char* tag;
-        const char* packageName;
 
         // GameFacade resolution: static BSS offsets (FFMAX) or runtime ADRP+LDR method RVAs (FFI)
         uintptr_t   gameFacade;
@@ -83,11 +81,9 @@ namespace Offsets {
         uintptr_t   cameraFollowAlt;
     };
 
-    // Profile 1: Free Fire MAX (com.dts.freefiremax) — strictly isolated, unmodified verified offsets
+    // Profile 1: Free Fire MAX (Global) — strictly isolated, verified offsets
     inline constexpr OffsetProfile kProfileFFMax {
         /* .variant             = */ VARIANT_FFMAX,
-        /* .tag                 = */ "FFMAX",
-        /* .packageName         = */ "com.dts.freefiremax",
 
         /* .gameFacade          = */ 0xAACF380,
         /* .gameFacadeAlt       = */ 0xAACF380,
@@ -131,11 +127,9 @@ namespace Offsets {
         /* .cameraFollowAlt     = */ 0x20
     };
 
-    // Profile 2: Free Fire MAX India (com.garena.game.ffi) — verified from NINMODS_DUMP\dump.cs
+    // Profile 2: Free Fire MAX India — verified from dump.cs
     inline constexpr OffsetProfile kProfileFFMaxIndia {
         /* .variant             = */ VARIANT_FFI,
-        /* .tag                 = */ "FFI",
-        /* .packageName         = */ "com.garena.game.ffi",
 
         /* .gameFacade          = */ 0,
         /* .gameFacadeAlt       = */ 0,

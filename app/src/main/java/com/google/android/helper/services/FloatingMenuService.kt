@@ -566,7 +566,7 @@ class FloatingMenuService : Service() {
         bindSwitch(root, R.id.swEspCount, ModConfig.espCount) { ModConfig.espCount = it; NativeEngine.syncConfig() }
         bindSwitch(root, R.id.swShowBots, ModConfig.espHideBots) { ModConfig.espHideBots = it }
         bindSeekBar(root, R.id.sbEspMaxDist, R.id.tvEspMaxDist, getString(R.string.lbl_esp_max_dist), "m", 50, 400, ModConfig.espMaxDist.toInt()) {
-            ModConfig.espMaxDist = it.toFloat()
+            ModConfig.espMaxDist = it.toFloat(); NativeEngine.syncConfig()
         }
 
         // AIM tab

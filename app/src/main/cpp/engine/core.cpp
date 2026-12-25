@@ -132,6 +132,7 @@ struct EnemyMeta {
     std::string name;
     bool        teamChecked = false;
     bool        isTeammate  = false;
+    uint64_t    avatarPtr   = 0;
     uint64_t    uma         = 0;
     uint64_t    hpObj       = 0;
     uint64_t    hpDatas     = 0;
@@ -140,9 +141,10 @@ struct EnemyMeta {
     int32_t     lastHp      = 0;
     int32_t     lastMaxHp   = 0;
     bool        lastHpValid = false;
-    bool        lastVisible = true;
+    bool        lastVisible = false;
     bool        lastKnocked = false;
-    uint64_t    lastMetaMs  = 0;
+    uint64_t    lastUmaMs   = 0;
+    uint64_t    lastKnkMs   = 0;
     uint64_t    phyX        = 0;
     uint64_t    shadowState = 0;
     uint64_t    headFailUntilMs = 0;
@@ -212,11 +214,13 @@ static bool read_health_cached(int pid, const PlayerSpan& span, const Offsets::O
         meta.hpElem1 = g_kpm.rpm<uint64_t>(pid, meta.hpDatas + 0x28);
     }
     if (!is_valid_ptr(meta.hpElem0)) return false;
-    curHP = g_kpm.rpm<int32_t>(pid, meta.hpElem0 + Offsets::HP::Value);
+    uint32_t rawCur = g_kpm.rpm<uint32_t>(pid, meta.hpElem0 + Offsets::HP::Value);
+    curHP = static_cast<int32_t>(rawCur <= 10000U ? rawCur : (rawCur & 0xFFFFU));
     maxHP = 200;
     bool maxRead = false;
     if (is_valid_ptr(meta.hpElem1)) {
-        int32_t m = g_kpm.rpm<int32_t>(pid, meta.hpElem1 + Offsets::HP::Value);
+        uint32_t rawMax = g_kpm.rpm<uint32_t>(pid, meta.hpElem1 + Offsets::HP::Value);
+        int32_t m = static_cast<int32_t>(rawMax <= 10000U ? rawMax : (rawMax & 0xFFFFU));
         if (m >= 1 && m <= 1000) { maxHP = m; maxRead = true; }
     }
     if (maxHP < curHP) maxHP = curHP;
@@ -439,6 +443,7 @@ static void run_native_aim(int pid, const Offsets::OffsetProfile& prof, SharedFr
     bool ignoreBot = g_hub.cfg.aimIgnoreBots.load(std::memory_order_relaxed);
 
     auto is_cand = [&](const EnemyEntry& e) -> bool {
+        if (!e.isVisible) return false;
         if (e.distance > maxDist || (e.hpValid && e.hp <= 0)) return false;
         if (ignoreKnk && e.isKnocked) return false;
         if (ignoreBot && e.isBot) return false;
@@ -448,6 +453,7 @@ static void run_native_aim(int pid, const Offsets::OffsetProfile& prof, SharedFr
     auto screen_dist = [&](const EnemyEntry& e) -> float {
         float sx, sy;
         if (!world_to_screen(f.viewMatrix, e.headX, e.headY, e.headZ, sw, sh, sx, sy)) return 1e9f;
+        if (sx < 0.0f || sx > static_cast<float>(sw) || sy < 0.0f || sy > static_cast<float>(sh)) return 1e9f;
         float dx = sx - cx, dy = sy - cy;
         return std::sqrt(dx * dx + dy * dy);
     };
@@ -541,13 +547,22 @@ static void run_native_aim(int pid, const Offsets::OffsetProfile& prof, SharedFr
         // Hard 25-degree angular cone cap (cos(25/2 deg) ~= 0.976) + deadband < 0.25 deg
         if (qDot < 0.976f || qDot > 0.99999f) return;
         float maxStepRad = std::clamp(0.03f + smooth * 0.055f, 0.025f, 0.085f);
-        if (!slerp_clamped(f.curRot, targetQ, smooth * 0.65f, maxStepRad, nextQ)) return;
-        g_kpm.write_mem(pid, f.localPlayer + prof.playerRotation, nextQ, sizeof(nextQ));
+        if (slerp_clamped(f.curRot, targetQ, smooth * 0.65f, maxStepRad, nextQ)) {
+            uint64_t rotAddr = untag_ptr(f.localPlayer + prof.playerRotation);
+            mem_guard::Scope writeGuard(rotAddr, sizeof(nextQ));
+            g_kpm.write_mem(pid, rotAddr, nextQ, sizeof(nextQ));
+        }
+        wipe_mem(targetQ, sizeof(targetQ));
+        wipe_mem(nextQ, sizeof(nextQ));
+        wipe_mem(f.curRot, sizeof(f.curRot));
     }
 }
 
 static void cam_loop() {
-    prctl(PR_SET_NAME, "Binder:1204_1", 0, 0, 0);
+    {
+        auto tName = OBF("Binder:1204_1");
+        prctl(PR_SET_NAME, tName.c_str(), 0, 0, 0);
+    }
     JniThreadGuard jni;
 
     while (g_running.load(std::memory_order_relaxed)) {
@@ -567,7 +582,10 @@ static void cam_loop() {
 }
 
 static void scraper_loop() {
-    prctl(PR_SET_NAME, "Binder:1204_2", 0, 0, 0);
+    {
+        auto tName = OBF("Binder:1204_2");
+        prctl(PR_SET_NAME, tName.c_str(), 0, 0, 0);
+    }
     JniThreadGuard jni;
 
     std::unordered_map<uint64_t, EnemyMeta> metaCache;
@@ -653,7 +671,8 @@ static void scraper_loop() {
 
         if (pid > 0 && prof && base == 0 && (t0 - lastBaseScanMs >= 1000)) {
             lastBaseScanMs = t0;
-            base = g_kpm.get_module_base(pid, "libil2cpp.so", prof);
+            auto libName = OBF("libil2cpp.so");
+            base = g_kpm.get_module_base(pid, libName.c_str(), prof);
             if (base > 0) g_targetBase.store(base, std::memory_order_relaxed);
         }
 
@@ -671,6 +690,8 @@ static void scraper_loop() {
 
         if (!anyFeature) {
             g_touchAim.release();
+            if (!metaCache.empty()) metaCache.clear();
+            cachedChain = {};
             if (t0 - lastIdleMs >= 500) {
                 lastIdleMs = t0;
                 std::memset(&work, 0, offsetof(SharedFrame, enemies));
@@ -681,15 +702,6 @@ static void scraper_loop() {
                 work.gamePid = pid;
                 work.il2cppBase = base;
                 work.gameVariant = static_cast<uint32_t>(curVariant);
-                if (kpmOk && pid > 0 && base > 0 && prof) {
-                    ChainInfo c = resolve_chain(pid, base, *prof, dynFacadeOff);
-                    work.baseGame = c.bg;
-                    work.matchPtr = c.match;
-                    work.localPlayer = c.lp;
-                    work.bestDict = c.dict;
-                    work.diagDc = c.dc;
-                    work.diagSf = c.sf;
-                }
                 g_inMatchAtomic.store(false, std::memory_order_relaxed);
                 publish(work, DIAG_IDLE);
             }
@@ -748,7 +760,8 @@ static void scraper_loop() {
         if (!is_valid_ptr(cachedChain.bg) || !is_valid_ptr(cachedChain.match)) {
             if (t0 - lastBaseVerifyMs >= 1500) {
                 lastBaseVerifyMs = t0;
-                uint64_t freshBase = g_kpm.get_module_base(pid, "libil2cpp.so", prof);
+                auto libName = OBF("libil2cpp.so");
+                uint64_t freshBase = g_kpm.get_module_base(pid, libName.c_str(), prof);
                 if (freshBase > 0 && freshBase != base) {
                     g_targetBase.store(freshBase, std::memory_order_relaxed);
                 }
@@ -810,9 +823,22 @@ static void scraper_loop() {
         }
         if (entryCount > 128) entryCount = 128;
 
-        bool needHp = g_hub.cfg.needHp.load(std::memory_order_relaxed) || g_hub.cfg.aimEnabled.load(std::memory_order_relaxed);
         bool needKnk = g_hub.cfg.needKnocked.load(std::memory_order_relaxed) || g_hub.cfg.aimEnabled.load(std::memory_order_relaxed);
         bool needName = g_hub.cfg.needName.load(std::memory_order_relaxed);
+        bool espOn = g_hub.cfg.espActive.load(std::memory_order_relaxed);
+        bool aimCfgOn = g_hub.cfg.aimEnabled.load(std::memory_order_relaxed);
+        float maxRenderDist = 600.0f;
+        if (espOn && aimCfgOn) {
+            maxRenderDist = std::max(g_hub.espMaxDist.load(std::memory_order_relaxed),
+                                     g_hub.cfg.aimMaxDist.load(std::memory_order_relaxed));
+        } else if (espOn) {
+            maxRenderDist = g_hub.espMaxDist.load(std::memory_order_relaxed);
+        } else if (aimCfgOn) {
+            maxRenderDist = g_hub.cfg.aimMaxDist.load(std::memory_order_relaxed);
+        }
+        maxRenderDist = std::clamp(maxRenderDist, 10.0f, 600.0f);
+        int sw = g_hub.cfg.screenW.load(std::memory_order_relaxed);
+        int sh = g_hub.cfg.screenH.load(std::memory_order_relaxed);
 
         DictEntry block[64];
         uint16_t outCount = 0;
@@ -830,61 +856,66 @@ static void scraper_loop() {
                 span.load(g_kpm, pid, pAddr);
                 if (span.at<uint8_t>(prof->playerIsDead) != 0) continue;
 
+                uint64_t av = span.at<uint64_t>(prof->playerAvatar);
+                if (!is_valid_ptr(av)) continue;
+
                 uint64_t metaKey = untag_ptr(pAddr);
                 EnemyMeta& meta = metaCache[metaKey];
-                if (!meta.teamChecked) {
-                    uint64_t av = span.at<uint64_t>(prof->playerAvatar);
-                    if (is_valid_ptr(av)) {
-                        uint64_t uma = g_kpm.rpm<uint64_t>(pid, av + prof->avatarUma);
-                        if (is_valid_ptr(uma)) {
-                            meta.uma = uma;
-                            meta.lastVisible = g_kpm.rpm<uint8_t>(pid, uma + prof->umaVisible) != 0;
-                            uint64_t umaData = g_kpm.rpm<uint64_t>(pid, uma + prof->umaData);
-                            if (is_valid_ptr(umaData)) {
-                                meta.isTeammate = g_kpm.rpm<uint8_t>(pid, umaData + prof->umaDataTeammate) != 0;
-                                meta.teamChecked = true;
-                            }
-                        }
+                if (!same_ptr(meta.avatarPtr, av)) {
+                    meta.avatarPtr   = av;
+                    meta.uma         = 0;
+                    meta.teamChecked = false;
+                    meta.isTeammate  = false;
+                    meta.nameLoaded  = false;
+                    meta.name.clear();
+                    meta.hpObj       = 0;
+                    meta.hpDatas     = 0;
+                    meta.hpElem0     = 0;
+                    meta.hpElem1     = 0;
+                    meta.lastHpValid = false;
+                    meta.lastVisible = false;
+                    meta.lastUmaMs   = 0;
+                    meta.lastKnkMs   = 0;
+                    meta.phyX        = 0;
+                    meta.shadowState = 0;
+                    meta.headBone.reset();
+                    meta.footBone.reset();
+                }
+
+                if (!is_valid_ptr(meta.uma) || meta.lastUmaMs == 0 || (t0 - meta.lastUmaMs >= 50)) {
+                    meta.lastUmaMs = t0;
+                    uint64_t uma = g_kpm.rpm<uint64_t>(pid, av + prof->avatarUma);
+                    if (!is_valid_ptr(uma)) {
+                        meta.uma = 0;
+                        meta.teamChecked = false;
+                        meta.lastVisible = false;
+                        continue;
                     }
+                    if (!same_ptr(meta.uma, uma)) {
+                        meta.uma = uma;
+                        meta.teamChecked = false;
+                    }
+                }
+
+                // Immediate per-frame visibility check: stop immediately on hidden/decoy entities
+                meta.lastVisible = (g_kpm.rpm<uint8_t>(pid, meta.uma + prof->umaVisible) != 0);
+                if (!meta.lastVisible) continue;
+
+                if (!meta.teamChecked) {
+                    uint64_t umaData = g_kpm.rpm<uint64_t>(pid, meta.uma + prof->umaData);
+                    if (!is_valid_ptr(umaData)) continue;
+                    meta.isTeammate = g_kpm.rpm<uint8_t>(pid, umaData + prof->umaDataTeammate) != 0;
+                    meta.teamChecked = true;
                 }
                 if (meta.isTeammate) continue;
 
-                if (meta.lastMetaMs == 0 || t0 - meta.lastMetaMs >= 50) {
-                    meta.lastMetaMs = t0;
-                    if (is_valid_ptr(meta.uma)) {
-                        meta.lastVisible = g_kpm.rpm<uint8_t>(pid, meta.uma + prof->umaVisible) != 0;
-                    }
-                    if (needHp) {
-                        int32_t chp = 0, mhp = 200;
-                        meta.lastHpValid = read_health_cached(pid, span, *prof, meta, chp, mhp);
-                        if (meta.lastHpValid) { meta.lastHp = chp; meta.lastMaxHp = mhp; }
-                    }
-                    if (needKnk) {
-                        bool knk = false;
-                        if (prof->playerPhyXData != 0 && prof->playerPhyXMaybeDead != 0 && prof->playerPhyXIsKnocked != 0) {
-                            if (!is_valid_ptr(meta.phyX)) meta.phyX = g_kpm.rpm<uint64_t>(pid, pAddr + prof->playerPhyXData);
-                            if (is_valid_ptr(meta.phyX)) {
-                                uint64_t md = g_kpm.rpm<uint64_t>(pid, meta.phyX + prof->playerPhyXMaybeDead);
-                                if (is_valid_ptr(md)) knk = (g_kpm.rpm<int32_t>(pid, md + prof->playerPhyXIsKnocked) == 8);
-                            }
-                        } else {
-                            if (prof->playerKnockedBleed != 0) {
-                                knk = (g_kpm.rpm<uint8_t>(pid, pAddr + prof->playerKnockedBleed) != 0);
-                            }
-                            if (!knk && prof->playerShadowState != 0 && prof->playerShadowXPose != 0) {
-                                if (!is_valid_ptr(meta.shadowState)) {
-                                    meta.shadowState = g_kpm.rpm<uint64_t>(pid, pAddr + prof->playerShadowState);
-                                }
-                                if (is_valid_ptr(meta.shadowState)) {
-                                    knk = (g_kpm.rpm<int32_t>(pid, meta.shadowState + prof->playerShadowXPose) == 8);
-                                }
-                            }
-                        }
-                        meta.lastKnocked = knk;
-                    }
+                // Always verify live HP so dead/zero-HP decoy entities never pass even when Health UI is off
+                {
+                    int32_t chp = 0, mhp = 200;
+                    meta.lastHpValid = read_health_cached(pid, span, *prof, meta, chp, mhp);
+                    if (meta.lastHpValid) { meta.lastHp = chp; meta.lastMaxHp = mhp; }
                 }
-
-                if (needHp && meta.lastHpValid && meta.lastHp <= 0) continue;
+                if (meta.lastHpValid && meta.lastHp <= 0) continue;
 
                 if (meta.headFailUntilMs > t0) continue;
                 uint64_t headTF = span.at<uint64_t>(prof->playerHeadTF);
@@ -894,16 +925,75 @@ static void scraper_loop() {
                     continue;
                 }
                 meta.headFailUntilMs = 0;
-
-                uint64_t footTF = span.at<uint64_t>(prof->playerFootTF);
-                Vec3 toePos{};
-                if (!get_node_pos_cached(pid, footTF, meta.footBone, toePos)) {
-                    toePos = { headPos.x, headPos.y - 1.65f, headPos.z };
+                if (std::fabs(headPos.x) < 0.05f && std::fabs(headPos.y) < 0.05f && std::fabs(headPos.z) < 0.05f) {
+                    continue;
                 }
 
                 float dx = headPos.x - camPos.x, dy = headPos.y - camPos.y, dz = headPos.z - camPos.z;
                 float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
-                if (!std::isfinite(dist) || dist > 600.0f) continue;
+                if (!std::isfinite(dist) || dist < 0.4f || dist > maxRenderDist) continue;
+
+                uint64_t footTF = span.at<uint64_t>(prof->playerFootTF);
+                Vec3 toePos{};
+                if (!is_valid_ptr(footTF) || !get_node_pos_cached(pid, footTF, meta.footBone, toePos)) {
+                    toePos = { headPos.x, headPos.y - 1.65f, headPos.z };
+                }
+                float bdx = headPos.x - toePos.x, bdy = headPos.y - toePos.y, bdz = headPos.z - toePos.z;
+                float bodySpanSq = bdx * bdx + bdy * bdy + bdz * bdz;
+                if (!std::isfinite(bodySpanSq) || bodySpanSq < 0.04f || bodySpanSq > 12.25f) continue;
+
+                // Camera frustum & screen-bounds culling: do not process off-screen entities
+                if (sw > 0 && sh > 0) {
+                    float hx = 0.0f, hy = 0.0f, tx = 0.0f, ty = 0.0f;
+                    bool headOn = world_to_screen(work.viewMatrix, headPos.x, headPos.y + 0.18f, headPos.z, sw, sh, hx, hy);
+                    bool toeOn  = world_to_screen(work.viewMatrix, toePos.x, toePos.y - 0.08f, toePos.z, sw, sh, tx, ty);
+                    if (!headOn && !toeOn) continue;
+
+                    const float marginX = static_cast<float>(sw) * 0.06f;
+                    const float marginY = static_cast<float>(sh) * 0.06f;
+                    if (headOn && toeOn) {
+                        float topY = std::min(hy, ty), botY = std::max(hy, ty);
+                        float boxW = std::max(14.0f, (botY - topY) * 0.52f);
+                        float cxBox = (hx + tx) * 0.5f;
+                        float leftX = cxBox - boxW * 0.5f, rightX = cxBox + boxW * 0.5f;
+                        if (rightX < -marginX || leftX > static_cast<float>(sw) + marginX ||
+                            botY < -marginY || topY > static_cast<float>(sh) + marginY) {
+                            continue;
+                        }
+                    } else {
+                        float px = headOn ? hx : tx;
+                        float py = headOn ? hy : ty;
+                        if (px < -marginX || px > static_cast<float>(sw) + marginX ||
+                            py < -marginY || py > static_cast<float>(sh) + marginY) {
+                            continue;
+                        }
+                    }
+                }
+
+                if (needKnk && (meta.lastKnkMs == 0 || (t0 - meta.lastKnkMs >= 50))) {
+                    meta.lastKnkMs = t0;
+                    bool knk = false;
+                    if (prof->playerPhyXData != 0 && prof->playerPhyXMaybeDead != 0 && prof->playerPhyXIsKnocked != 0) {
+                        if (!is_valid_ptr(meta.phyX)) meta.phyX = g_kpm.rpm<uint64_t>(pid, pAddr + prof->playerPhyXData);
+                        if (is_valid_ptr(meta.phyX)) {
+                            uint64_t md = g_kpm.rpm<uint64_t>(pid, meta.phyX + prof->playerPhyXMaybeDead);
+                            if (is_valid_ptr(md)) knk = (g_kpm.rpm<int32_t>(pid, md + prof->playerPhyXIsKnocked) == 8);
+                        }
+                    } else {
+                        if (prof->playerKnockedBleed != 0) {
+                            knk = (g_kpm.rpm<uint8_t>(pid, pAddr + prof->playerKnockedBleed) != 0);
+                        }
+                        if (!knk && prof->playerShadowState != 0 && prof->playerShadowXPose != 0) {
+                            if (!is_valid_ptr(meta.shadowState)) {
+                                meta.shadowState = g_kpm.rpm<uint64_t>(pid, pAddr + prof->playerShadowState);
+                            }
+                            if (is_valid_ptr(meta.shadowState)) {
+                                knk = (g_kpm.rpm<int32_t>(pid, meta.shadowState + prof->playerShadowXPose) == 8);
+                            }
+                        }
+                    }
+                    meta.lastKnocked = knk;
+                }
 
                 if (needName && !meta.nameLoaded) {
                     char nb[32];

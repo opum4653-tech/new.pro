@@ -1,9 +1,11 @@
 #pragma once
 // ============================================================================
-// UNIVERSAL ROOT MEMORY CLIENT (ALL ROOT PHONES: Magisk / KernelSU / APatch)
+// UNIVERSAL PURE-EXTERNAL ROOT MEMORY CLIENT (Magisk / KernelSU / APatch)
+// Zero KPM / Zero Kernel Driver — Direct ARM64 svc #0 + OBF + mem_guard
 // Supports ARM64 TBI/Scudo tagged pointers via canonical VA untagging
-// Primary: process_vm_readv/writev with /proc/<pid>/mem fallback
-// Supports strict isolated per-package detection (FFMAX vs FFMAX India)
+// Tier 1: Direct ARM64 svc #0 process_vm_readv/writev (zero open fd footprint)
+// Tier 2: Read-only /proc/<pid>/mem pread64 fallback
+// Zero libc /proc fopen/opendir hooks + zero plaintext target strings in .rodata
 // ============================================================================
 #include <cerrno>
 #include <cstddef>
@@ -11,23 +13,113 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <dirent.h>
 #include <fcntl.h>
 #include <sys/syscall.h>
 #include <sys/types.h>
 #include <sys/uio.h>
 #include <unistd.h>
 #include "offsets.hpp"
+#include "obf.hpp"
 
-#ifndef __NR_process_vm_readv
+#ifndef AT_FDCWD
+#define AT_FDCWD -100
+#endif
+
+#ifndef O_DIRECTORY
+#define O_DIRECTORY 00200000
+#endif
+
+namespace raw_sys {
 #if defined(__aarch64__)
-#define __NR_process_vm_readv 270
-#define __NR_process_vm_writev 271
+    static constexpr long kSysOpenat          = 56;
+    static constexpr long kSysClose           = 57;
+    static constexpr long kSysGetdents64      = 61;
+    static constexpr long kSysRead            = 63;
+    static constexpr long kSysPread64         = 67;
+    static constexpr long kSysProcessVmReadv  = 270;
+    static constexpr long kSysProcessVmWritev = 271;
 #elif defined(__arm__)
-#define __NR_process_vm_readv 376
-#define __NR_process_vm_writev 377
+    static constexpr long kSysOpenat          = 322;
+    static constexpr long kSysClose           = 6;
+    static constexpr long kSysGetdents64      = 217;
+    static constexpr long kSysRead            = 3;
+    static constexpr long kSysPread64         = 180;
+    static constexpr long kSysProcessVmReadv  = 376;
+    static constexpr long kSysProcessVmWritev = 377;
+#else
+    static constexpr long kSysOpenat          = SYS_openat;
+    static constexpr long kSysClose           = SYS_close;
+    static constexpr long kSysGetdents64      = SYS_getdents64;
+    static constexpr long kSysRead            = SYS_read;
+    static constexpr long kSysPread64         = SYS_pread64;
+    static constexpr long kSysProcessVmReadv  = SYS_process_vm_readv;
+    static constexpr long kSysProcessVmWritev = SYS_process_vm_writev;
 #endif
+
+    static inline long sc6(long n, long a1, long a2, long a3, long a4, long a5, long a6) {
+#if defined(__aarch64__)
+        register long x8 __asm__("x8") = n;
+        register long x0 __asm__("x0") = a1;
+        register long x1 __asm__("x1") = a2;
+        register long x2 __asm__("x2") = a3;
+        register long x3 __asm__("x3") = a4;
+        register long x4 __asm__("x4") = a5;
+        register long x5 __asm__("x5") = a6;
+        __asm__ volatile("svc #0"
+                         : "+r"(x0)
+                         : "r"(x8), "r"(x1), "r"(x2), "r"(x3), "r"(x4), "r"(x5)
+                         : "memory", "cc");
+        return x0;
+#else
+        return syscall(n, a1, a2, a3, a4, a5, a6);
 #endif
+    }
+
+    static inline int openat_ro(const char* path, int extraFlags = 0) {
+        long r = sc6(kSysOpenat, AT_FDCWD, reinterpret_cast<long>(path),
+                     O_RDONLY | O_CLOEXEC | extraFlags, 0, 0, 0);
+        return (r < 0) ? -1 : static_cast<int>(r);
+    }
+
+    static inline void close_fd(int fd) {
+        if (fd >= 0) sc6(kSysClose, fd, 0, 0, 0, 0, 0);
+    }
+
+    static inline long read_fd(int fd, void* buf, size_t len) {
+        return sc6(kSysRead, fd, reinterpret_cast<long>(buf), static_cast<long>(len), 0, 0, 0);
+    }
+
+    static inline long pread_fd(int fd, void* buf, size_t len, off64_t off) {
+        return sc6(kSysPread64, fd, reinterpret_cast<long>(buf),
+                   static_cast<long>(len), static_cast<long>(off), 0, 0);
+    }
+
+    static inline long getdents64_fd(int fd, void* buf, size_t len) {
+        return sc6(kSysGetdents64, fd, reinterpret_cast<long>(buf), static_cast<long>(len), 0, 0, 0);
+    }
+
+    static inline long vm_readv(int pid, const struct iovec* liov, const struct iovec* riov) {
+        return sc6(kSysProcessVmReadv, pid, reinterpret_cast<long>(liov), 1,
+                   reinterpret_cast<long>(riov), 1, 0);
+    }
+
+    static inline long vm_writev(int pid, const struct iovec* liov, const struct iovec* riov) {
+        return sc6(kSysProcessVmWritev, pid, reinterpret_cast<long>(liov), 1,
+                   reinterpret_cast<long>(riov), 1, 0);
+    }
+}
+
+struct linux_dirent64_raw {
+    uint64_t       d_ino;
+    int64_t        d_off;
+    unsigned short d_reclen;
+    unsigned char  d_type;
+    char           d_name[];
+};
+
+static inline void wipe_mem(void* p, size_t n) {
+    ::sec::wipe(p, n);
+}
 
 static inline uint64_t untag_ptr(uint64_t p) {
     // ARM64 TBI / Android Scudo / MTE puts tag bits in 56..63 while bits 48..55 remain 0.
@@ -48,48 +140,19 @@ static inline bool same_ptr(uint64_t a, uint64_t b) {
 
 class UniversalMemClient {
 private:
-    int  m_memFd = -1;
-    int  m_attachedPid = -1;
-    bool m_memFdWritable = false;
-    bool m_openFailed = false;
-
-    void closeHandle() {
-        if (m_memFd >= 0) {
-            close(m_memFd);
-            m_memFd = -1;
-        }
-        m_attachedPid = -1;
-        m_memFdWritable = false;
-        m_openFailed = false;
-    }
-
-    bool ensureMemFd(int pid, bool needWrite) {
-        if (pid <= 0) return false;
-        if (pid == m_attachedPid && m_memFd >= 0 && (!needWrite || m_memFdWritable)) return true;
-        if (pid == m_attachedPid && m_openFailed && !needWrite) return false;
-
-        closeHandle();
-        m_attachedPid = pid;
-
+    bool ephemeral_pread_mem(int pid, uint64_t addr, void* buf, size_t size) {
         char path[64];
-        snprintf(path, sizeof(path), "/proc/%d/mem", pid);
-
-        if (needWrite) {
-            m_memFd = open(path, O_RDWR | O_LARGEFILE | O_CLOEXEC);
-            if (m_memFd >= 0) {
-                m_memFdWritable = true;
-                return true;
-            }
-        } else {
-            m_memFd = open(path, O_RDONLY | O_LARGEFILE | O_CLOEXEC);
-            if (m_memFd >= 0) {
-                m_memFdWritable = false;
-                return true;
-            }
+        {
+            auto fmt = OBF("/proc/%d/mem");
+            snprintf(path, sizeof(path), fmt.c_str(), pid);
         }
+        int fd = raw_sys::openat_ro(path, O_LARGEFILE);
+        wipe_mem(path, sizeof(path));
+        if (fd < 0) return false;
 
-        m_openFailed = true;
-        return false;
+        long n = raw_sys::pread_fd(fd, buf, size, static_cast<off64_t>(addr));
+        raw_sys::close_fd(fd);
+        return (n == static_cast<long>(size));
     }
 
     bool validate_facade_offset(int pid, uint64_t base, uint64_t fOff, uint64_t p2Off, bool requireBaseGame) {
@@ -110,12 +173,31 @@ private:
         return false;
     }
 
-public:
-    UniversalMemClient() : m_memFd(-1), m_attachedPid(-1), m_memFdWritable(false), m_openFailed(false) {}
+    static bool read_pid_cmdline(int pid, char out[256]) {
+        out[0] = '\0';
+        if (pid <= 0) return false;
+        char cmdPath[64];
+        {
+            auto fmt = OBF("/proc/%d/cmdline");
+            snprintf(cmdPath, sizeof(cmdPath), fmt.c_str(), pid);
+        }
+        int fd = raw_sys::openat_ro(cmdPath);
+        wipe_mem(cmdPath, sizeof(cmdPath));
+        if (fd < 0) return false;
 
-    ~UniversalMemClient() {
-        closeHandle();
+        long n = raw_sys::read_fd(fd, out, 255);
+        raw_sys::close_fd(fd);
+        if (n <= 0) {
+            out[0] = '\0';
+            return false;
+        }
+        out[n] = '\0';
+        return true;
     }
+
+public:
+    UniversalMemClient() = default;
+    ~UniversalMemClient() = default;
 
     bool test_connection(bool& rootOut) {
         rootOut = (getuid() == 0);
@@ -123,94 +205,128 @@ public:
         uint32_t out = 0;
         struct iovec localIov { &out, sizeof(out) };
         struct iovec remoteIov { const_cast<uint32_t*>(&canary), sizeof(canary) };
-        ssize_t n = syscall(__NR_process_vm_readv, getpid(), &localIov, 1, &remoteIov, 1, 0);
-        if (n == static_cast<ssize_t>(sizeof(out)) && out == canary) {
+        long n = raw_sys::vm_readv(getpid(), &localIov, &remoteIov);
+        if (n == static_cast<long>(sizeof(out)) && out == canary) {
             return true;
         }
         return rootOut;
     }
 
     GameVariant verify_pid_variant(int pid) {
-        if (pid <= 0) return VARIANT_NONE;
-        char cmdPath[64];
-        snprintf(cmdPath, sizeof(cmdPath), "/proc/%d/cmdline", pid);
-        int fd = open(cmdPath, O_RDONLY | O_CLOEXEC);
-        if (fd < 0) return VARIANT_NONE;
-
         char cmdline[256];
-        ssize_t n = read(fd, cmdline, sizeof(cmdline) - 1);
-        close(fd);
-        if (n <= 0) return VARIANT_NONE;
-        cmdline[n] = '\0';
+        if (!read_pid_cmdline(pid, cmdline)) return VARIANT_NONE;
 
-        if (strcmp(cmdline, Offsets::kProfileFFMax.packageName) == 0) {
-            return VARIANT_FFMAX;
+        GameVariant v = VARIANT_NONE;
+        {
+            auto pkgMax = OBF("com.dts.freefiremax");
+            auto pkgInd = OBF("com.garena.game.ffi");
+            if (strcmp(cmdline, pkgMax.c_str()) == 0) {
+                v = VARIANT_FFMAX;
+            } else if (strcmp(cmdline, pkgInd.c_str()) == 0) {
+                v = VARIANT_FFI;
+            }
         }
-        if (strcmp(cmdline, Offsets::kProfileFFMaxIndia.packageName) == 0) {
-            return VARIANT_FFI;
-        }
-        return VARIANT_NONE;
+        wipe_mem(cmdline, sizeof(cmdline));
+        return v;
     }
 
     int detect_game_pid(GameVariant& outVariant) {
         outVariant = VARIANT_NONE;
-        DIR* dir = opendir("/proc");
-        if (!dir) return -1;
+        int pfd = -1;
+        {
+            auto procPath = OBF("/proc");
+            pfd = raw_sys::openat_ro(procPath.c_str(), O_DIRECTORY);
+        }
+        if (pfd < 0) return -1;
 
-        struct dirent* entry;
+        char buf[4096];
         int foundPid = -1;
 
-        while ((entry = readdir(dir)) != nullptr) {
-            if (entry->d_type != DT_DIR && entry->d_type != DT_UNKNOWN) continue;
+        while (true) {
+            long nr = raw_sys::getdents64_fd(pfd, buf, sizeof(buf));
+            if (nr <= 0) break;
 
-            char* endPtr = nullptr;
-            long pid = strtol(entry->d_name, &endPtr, 10);
-            if (*endPtr != '\0' || pid <= 0) continue;
+            long pos = 0;
+            while (pos < nr) {
+                auto* entry = reinterpret_cast<linux_dirent64_raw*>(buf + pos);
+                if (entry->d_reclen == 0) break;
+                pos += entry->d_reclen;
 
-            GameVariant v = verify_pid_variant(static_cast<int>(pid));
-            if (v != VARIANT_NONE) {
-                foundPid = static_cast<int>(pid);
-                outVariant = v;
-                break;
+                if (entry->d_type != 4 && entry->d_type != 0) continue; // DT_DIR=4, DT_UNKNOWN=0
+                const char* dname = entry->d_name;
+                if (!dname[0]) continue;
+
+                bool allDigits = true;
+                long pid = 0;
+                for (const char* c = dname; *c; ++c) {
+                    if (*c < '0' || *c > '9') { allDigits = false; break; }
+                    pid = pid * 10 + (*c - '0');
+                }
+                if (!allDigits || pid <= 0) continue;
+
+                GameVariant v = verify_pid_variant(static_cast<int>(pid));
+                if (v != VARIANT_NONE) {
+                    foundPid = static_cast<int>(pid);
+                    outVariant = v;
+                    break;
+                }
             }
+            if (foundPid > 0) break;
         }
-        closedir(dir);
+
+        raw_sys::close_fd(pfd);
+        wipe_mem(buf, sizeof(buf));
         return foundPid;
     }
 
     int get_pid_kpm(const char* pkg) {
         if (!pkg || !pkg[0]) return -1;
-        DIR* dir = opendir("/proc");
-        if (!dir) return -1;
+        int pfd = -1;
+        {
+            auto procPath = OBF("/proc");
+            pfd = raw_sys::openat_ro(procPath.c_str(), O_DIRECTORY);
+        }
+        if (pfd < 0) return -1;
 
-        struct dirent* entry;
+        char buf[4096];
+        char cmdline[256];
         int foundPid = -1;
 
-        while ((entry = readdir(dir)) != nullptr) {
-            if (entry->d_type != DT_DIR && entry->d_type != DT_UNKNOWN) continue;
+        while (true) {
+            long nr = raw_sys::getdents64_fd(pfd, buf, sizeof(buf));
+            if (nr <= 0) break;
 
-            char* endPtr = nullptr;
-            long pid = strtol(entry->d_name, &endPtr, 10);
-            if (*endPtr != '\0' || pid <= 0) continue;
+            long pos = 0;
+            while (pos < nr) {
+                auto* entry = reinterpret_cast<linux_dirent64_raw*>(buf + pos);
+                if (entry->d_reclen == 0) break;
+                pos += entry->d_reclen;
 
-            char cmdPath[64];
-            snprintf(cmdPath, sizeof(cmdPath), "/proc/%ld/cmdline", pid);
+                if (entry->d_type != 4 && entry->d_type != 0) continue;
+                const char* dname = entry->d_name;
+                if (!dname[0]) continue;
 
-            int fd = open(cmdPath, O_RDONLY | O_CLOEXEC);
-            if (fd >= 0) {
-                char cmdline[256];
-                ssize_t n = read(fd, cmdline, sizeof(cmdline) - 1);
-                close(fd);
-                if (n > 0) {
-                    cmdline[n] = '\0';
+                bool allDigits = true;
+                long pid = 0;
+                for (const char* c = dname; *c; ++c) {
+                    if (*c < '0' || *c > '9') { allDigits = false; break; }
+                    pid = pid * 10 + (*c - '0');
+                }
+                if (!allDigits || pid <= 0) continue;
+
+                if (read_pid_cmdline(static_cast<int>(pid), cmdline)) {
                     if (strcmp(cmdline, pkg) == 0) {
                         foundPid = static_cast<int>(pid);
                         break;
                     }
                 }
             }
+            if (foundPid > 0) break;
         }
-        closedir(dir);
+
+        wipe_mem(cmdline, sizeof(cmdline));
+        wipe_mem(buf, sizeof(buf));
+        raw_sys::close_fd(pfd);
         return foundPid;
     }
 
@@ -265,7 +381,6 @@ public:
                         }
                     }
 
-                    // Stop tracking this ADRP register once overwritten by another instruction
                     if (static_cast<int>(insn2 & 0x1FU) == rd) {
                         break;
                     }
@@ -278,12 +393,17 @@ public:
     uint64_t get_module_base(int pid, const char* modName, const Offsets::OffsetProfile* prof = nullptr) {
         if (pid <= 0 || !modName || !modName[0]) return 0;
         char mapsPath[64];
-        snprintf(mapsPath, sizeof(mapsPath), "/proc/%d/maps", pid);
+        {
+            auto fmt = OBF("/proc/%d/maps");
+            snprintf(mapsPath, sizeof(mapsPath), fmt.c_str(), pid);
+        }
 
-        FILE* fp = fopen(mapsPath, "re");
-        if (!fp) return 0;
+        int mfd = raw_sys::openat_ro(mapsPath);
+        wipe_mem(mapsPath, sizeof(mapsPath));
+        if (mfd < 0) return 0;
 
-        char line[1024];
+        char buf[8192];
+        long tr = 0;
         uint64_t privCands[16]{};
         int privCount = 0;
         uint64_t allCands[16]{};
@@ -296,12 +416,12 @@ public:
             if (cnt < 16) arr[cnt++] = addr;
         };
 
-        while (fgets(line, sizeof(line), fp)) {
-            if (!strstr(line, modName)) continue;
+        auto process_line = [&](const char* line) {
+            if (!strstr(line, modName)) return;
             unsigned long long start = 0, end = 0;
             char perms[8]{};
-            if (sscanf(line, "%llx-%llx %4s", &start, &end, perms) != 3 || start == 0) continue;
-            if (perms[0] != 'r') continue;
+            if (sscanf(line, "%llx-%llx %4s", &start, &end, perms) != 3 || start == 0) return;
+            if (perms[0] != 'r') return;
 
             uint64_t addr = static_cast<uint64_t>(start);
             uint32_t magic = 0;
@@ -311,14 +431,44 @@ public:
                     push_unique(privCands, privCount, addr);
                 }
             }
+        };
+
+        while (true) {
+            long nr = raw_sys::read_fd(mfd, buf + tr, sizeof(buf) - static_cast<size_t>(tr) - 1);
+            if (nr <= 0) break;
+            tr += nr;
+            buf[tr] = '\0';
+
+            char* ls = buf;
+            while (true) {
+                char* le = ls;
+                while (*le && *le != '\n') ++le;
+                if (*le == '\0') break;
+                *le = '\0';
+                process_line(ls);
+                ls = le + 1;
+            }
+
+            if (ls < buf + tr) {
+                long rem = (buf + tr) - ls;
+                std::memmove(buf, ls, static_cast<size_t>(rem));
+                tr = rem;
+            } else {
+                tr = 0;
+            }
         }
-        fclose(fp);
+        if (tr > 0) {
+            buf[tr] = '\0';
+            process_line(buf);
+        }
+
+        raw_sys::close_fd(mfd);
+        wipe_mem(buf, sizeof(buf));
 
         auto pick_best = [&](const uint64_t* cands, int count) -> uint64_t {
             if (count <= 0) return 0;
             const Offsets::OffsetProfile* p = prof ? prof : &Offsets::kProfileFFMax;
 
-            // Only validate using offsets/RVAs belonging to the active package profile
             if (p->facadeMethodRvas[0] != 0) {
                 for (int i = 0; i < count; ++i) {
                     if (resolve_facade_dynamic(pid, cands[i], *p, true) != 0) return cands[i];
@@ -360,25 +510,25 @@ public:
             return false;
         }
 
-        // Tier 1: process_vm_readv (zero open fd footprint)
+        // Tier 1: Direct svc #0 process_vm_readv (zero open fd footprint)
         if (sizeof(uintptr_t) >= 8 || addr <= 0xFFFFFFFFULL) {
             struct iovec localIov { buf, size };
             struct iovec remoteIov { reinterpret_cast<void*>(static_cast<uintptr_t>(addr)), size };
-            ssize_t n = syscall(__NR_process_vm_readv, pid, &localIov, 1, &remoteIov, 1, 0);
-            if (n == static_cast<ssize_t>(size)) {
+            long n = raw_sys::vm_readv(pid, &localIov, &remoteIov);
+            if (n == static_cast<long>(size)) {
                 return true;
+            }
+            // Use ephemeral read-only /proc/<pid>/mem fallback only when vm_readv itself is
+            // blocked/unavailable (not on unmapped -EFAULT, dead -ESRCH, or partial reads).
+            if (n >= 0 || n == -EFAULT || n == -ESRCH) {
+                std::memset(buf, 0, size);
+                return false;
             }
         }
 
-        // Tier 2: /proc/<pid>/mem direct pread64 fallback (canonical positive off64_t)
-        if (ensureMemFd(pid, false) && m_memFd >= 0) {
-            ssize_t n = pread64(m_memFd, buf, size, static_cast<off64_t>(addr));
-            if (n == static_cast<ssize_t>(size)) {
-                return true;
-            }
-            if (n < 0 && errno == EBADF) {
-                closeHandle();
-            }
+        // Tier 2: Ephemeral read-only /proc/<pid>/mem pread64 fallback via direct svc #0 (closed immediately)
+        if (ephemeral_pread_mem(pid, addr, buf, size)) {
+            return true;
         }
         std::memset(buf, 0, size);
         return false;
@@ -386,29 +536,20 @@ public:
 
     bool write_mem(int pid, uint64_t addr, const void* buf, size_t size) {
         addr = untag_ptr(addr);
-        if (pid <= 0 || addr < 0x10000ULL || addr > 0x00007FFFFFFFFFFFULL || !buf || size == 0) {
+        if (pid <= 0 || addr < 0x10000000ULL || addr > 0x00007FFFFFFFFFFFULL || !buf || size == 0) {
+            return false;
+        }
+        // Strict thread-local write guard: only explicitly authorized heap fields may be written
+        if (!mem_guard::allows(addr, size)) {
             return false;
         }
 
-        // Tier 1: process_vm_writev
+        // Direct svc #0 process_vm_writev only (never opens O_RDWR /proc/<pid>/mem fd)
         if (sizeof(uintptr_t) >= 8 || addr <= 0xFFFFFFFFULL) {
             struct iovec localIov { const_cast<void*>(buf), size };
             struct iovec remoteIov { reinterpret_cast<void*>(static_cast<uintptr_t>(addr)), size };
-            ssize_t n = syscall(__NR_process_vm_writev, pid, &localIov, 1, &remoteIov, 1, 0);
-            if (n == static_cast<ssize_t>(size)) {
-                return true;
-            }
-        }
-
-        // Tier 2: /proc/<pid>/mem pwrite64 fallback
-        if (ensureMemFd(pid, true) && m_memFd >= 0) {
-            ssize_t n = pwrite64(m_memFd, buf, size, static_cast<off64_t>(addr));
-            if (n == static_cast<ssize_t>(size)) {
-                return true;
-            }
-            if (n < 0 && errno == EBADF) {
-                closeHandle();
-            }
+            long n = raw_sys::vm_writev(pid, &localIov, &remoteIov);
+            return (n == static_cast<long>(size));
         }
         return false;
     }

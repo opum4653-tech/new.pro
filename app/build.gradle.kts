@@ -8,7 +8,7 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.google.android.helper.services"
+        applicationId = "com.android.display.calib"
         minSdk = 26
         targetSdk = 34
         versionCode = 7
